@@ -24,12 +24,11 @@ module IssueQueue (
     // Issue queue allocator
     //
 
-    // A free list for an issue queue entries.
-    // Both its index and values have the same bit width, because
-    // the sizes of an issue queue and its free list are same.
-    logic releaseEntry [ ISSUE_WIDTH + ISSUE_QUEUE_RETURN_INDEX_WIDTH ];
-    IssueQueueIndexPath releasePtr [ ISSUE_WIDTH + ISSUE_QUEUE_RETURN_INDEX_WIDTH ];
-    IssueQueueCountPath freeListCount;
+    // A slot remains reserved from Rename through wakeup or recovery.
+    IssueQueueOneHotPath freeEntries;
+    IssueQueueOneHotPath nextFreeEntries;
+    IssueQueueOneHotPath allocatedEntries;
+    IssueQueueOneHotPath releasedEntries;
     logic freeListReset;
     logic [ ISSUE_QUEUE_RESET_CYCLE_BIT_SIZE-1 : 0 ] freeListResetCycleCount;
 
@@ -45,47 +44,62 @@ module IssueQueue (
     IssueQueueIndexPath writePtr[ DISPATCH_WIDTH ];
     IssueQueueIndexPath selectedPtr [ ISSUE_WIDTH ];
 
-    MultiWidthFreeList #(
-        .SIZE( ISSUE_QUEUE_ENTRY_NUM ),
-        .ENTRY_BIT_SIZE( ISSUE_QUEUE_ENTRY_NUM_BIT_WIDTH ),
-        .PUSH_WIDTH( ISSUE_WIDTH + ISSUE_QUEUE_RETURN_INDEX_WIDTH ),
-        .POP_WIDTH( RENAME_WIDTH ),
-        .INITIAL_LENGTH (ISSUE_QUEUE_ENTRY_NUM)
-    ) issueQueueFreeList (
-            .clk( port.clk ),
-            .rst( port.rst || freeListReset ),
-            .rstStart( port.rstStart ),
-            .count( freeListCount ),
+    IssueQueueIndexPath freePtr[RENAME_WIDTH];
+    logic foundFree[RENAME_WIDTH];
+    Picker #(
+        .ENTRY_NUM(ISSUE_QUEUE_ENTRY_NUM),
+        .GRANT_NUM(RENAME_WIDTH)
+    ) pickFreeEntries (
+        .req(freeEntries),
+        .grant(),
+        .grantPtr(freePtr),
+        .granted(foundFree)
+    );
 
-            .pop( port.allocate ),
-            .poppedData( port.allocatedPtr ),
-
-            .push( releaseEntry ),
-            .pushedData( releasePtr )
-        );
+    // Admission is independent of the stall-gated allocate signals.
+    always_comb begin
+        port.allocatable = !freeListReset && foundFree[RENAME_WIDTH-1];
+    end
 
     always_comb begin
-        // Allocate
-        // freeListReset がアサートされているリセット中に，
-        // 新しくエントリを確保させるとキューがこわれるのでブロックする
-        port.allocatable = (!freeListReset && freeListCount >= RENAME_WIDTH) ? TRUE : FALSE;
+        int nextFree;
+        nextFree = 0;
+        allocatedEntries = '0;
+        for (int i = 0; i < RENAME_WIDTH; i++) begin
+            port.allocatedPtr[i] = freePtr[nextFree];
+            if (port.allocate[i]) begin
+                allocatedEntries[freePtr[nextFree]] = TRUE;
+                nextFree++;
+            end
+        end
+    end
 
-        // Release
-        for ( int i = 0; i < ISSUE_WIDTH; i++ ) begin
-            releasePtr[i] = wakeupSelect.releasePtr[i];
-            releaseEntry[i] = wakeupSelect.releaseEntry[i];
-        end
-        for ( int i = 0; i < ISSUE_QUEUE_RETURN_INDEX_WIDTH; i++ ) begin
-            if ( issueQueueReturnIndex && prevFlushAtRecovery[returnIndexOffset+i] ) begin
-                releaseEntry[ ISSUE_WIDTH + i ] = TRUE;
-                releasePtr[ ISSUE_WIDTH + i ] = returnIndexOffset + i;
-            end
-            else begin
-                releaseEntry[ ISSUE_WIDTH + i ] = FALSE;
-                //Don't care
-                releasePtr[ ISSUE_WIDTH + i ] = returnIndexOffset + i;
+    always_comb begin
+        releasedEntries = '0;
+        for (int i = 0; i < ISSUE_WIDTH; i++) begin
+            if (wakeupSelect.releaseEntry[i]) begin
+                releasedEntries[wakeupSelect.releasePtr[i]] = TRUE;
             end
         end
+        for (int i = 0; i < ISSUE_QUEUE_RETURN_INDEX_WIDTH; i++) begin
+            if (issueQueueReturnIndex && prevFlushAtRecovery[returnIndexOffset+i]) begin
+                releasedEntries[returnIndexOffset+i] = TRUE;
+            end
+        end
+    end
+
+    always_comb begin
+        if (port.rst || freeListReset) begin
+            nextFreeEntries = '1;
+        end
+        else begin
+            // Returned IDs first become eligible after this clock edge.
+            nextFreeEntries = (freeEntries | releasedEntries) & ~allocatedEntries;
+        end
+    end
+
+    always_ff @(posedge port.clk) begin
+        freeEntries <= nextFreeEntries;
     end
 
     // Reset(when recovery at commit occurs)
