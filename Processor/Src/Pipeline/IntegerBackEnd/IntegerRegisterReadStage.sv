@@ -10,6 +10,7 @@
 
 import BasicTypes::*;
 import MemoryMapTypes::*;
+import FetchUnitTypes::*;
 import OpFormatTypes::*;
 import MicroOpTypes::*;
 import SchedulerTypes::*;
@@ -65,6 +66,7 @@ module IntegerRegisterReadStage(
     IntegerIssueStageIF.NextStage prev,
     RegisterFileIF.IntegerRegisterReadStage registerFile,
     BypassNetworkIF.IntegerRegisterReadStage bypass,
+    FetchGroupQueueIF.IntegerRegisterReadStage fetchGroupQueue,
     RecoveryManagerIF.IntegerRegisterReadStage recovery,
     ControllerIF.IntegerRegisterReadStage ctrl,
     DebugIF.IntegerRegisterReadStage debug
@@ -96,7 +98,7 @@ module IntegerRegisterReadStage(
 
     // Operand
     DataPath immOut [ INT_ISSUE_WIDTH ];
-    AddrPath pc [ INT_ISSUE_WIDTH ];
+    PC_Path pc [ INT_ISSUE_WIDTH ];
     PRegDataPath operandA [ INT_ISSUE_WIDTH ];
     PRegDataPath operandB [ INT_ISSUE_WIDTH ];
 
@@ -118,7 +120,7 @@ module IntegerRegisterReadStage(
             intSubInfo[i] = iqData[i].intOpInfo.intSubInfo;
             opSrc[i] = iqData[i].opSrc;
             opDst[i] = iqData[i].opDst;
-            pc[i] = ToAddrFromPC(iqData[i].pc);
+            pc[i] = FetchGroupPC(fetchGroupQueue.intReadData[i], iqData[i].fetchGroup.offset);
 
             //
             // To the register file.
@@ -149,13 +151,13 @@ module IntegerRegisterReadStage(
                 intSubInfo[i].operandTypeA,
                 registerFile.intSrcRegDataA[i].data,
                 immOut[i],
-                pc[i]
+                ToAddrFromPC(pc[i])
             );
             operandB[i].data = SelectOperandIntReg(
                 intSubInfo[i].operandTypeB,
                 registerFile.intSrcRegDataB[i].data,
                 immOut[i],
-                pc[i]
+                ToAddrFromPC(pc[i])
             );
             operandA[i].valid = (intSubInfo[i].operandTypeA != OOT_REG || registerFile.intSrcRegDataA[i].valid);
             operandB[i].valid = (intSubInfo[i].operandTypeB != OOT_REG || registerFile.intSrcRegDataB[i].valid);
@@ -184,6 +186,8 @@ module IntegerRegisterReadStage(
 
             // Issue queue data
             nextStage[i].intQueueData = pipeReg[i].intQueueData;
+            nextStage[i].pc = pc[i];
+            nextStage[i].groupPred = fetchGroupQueue.intReadData[i].groupPred;
 
             // バイパス制御
             nextStage[i].bCtrl = bypass.intCtrlOut[i];
@@ -203,6 +207,15 @@ module IntegerRegisterReadStage(
 
     generate
         for (genvar i = 0; i < INT_ISSUE_WIDTH; i++) begin
+`ifdef RSD_FUNCTIONAL_SIMULATION
+            always_ff @(posedge port.clk) begin
+                if (nextStage[i].valid) begin
+                    assert (nextStage[i].pc == iqData[i].referencePC &&
+                            nextStage[i].groupPred == iqData[i].referenceGroupPred)
+                        else $error("Fetch group read does not match the issued instruction");
+                end
+            end
+`endif
             `RSD_ASSERT_CLK(
                 port.clk,
                 intSubInfo[i].operandTypeA == iqData[i].intOpInfo.brSubInfo.operandTypeA && 

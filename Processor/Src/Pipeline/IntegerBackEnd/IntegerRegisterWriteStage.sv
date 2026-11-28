@@ -7,6 +7,7 @@
 //
 
 import BasicTypes::*;
+import MemoryMapTypes::*;
 import OpFormatTypes::*;
 import MicroOpTypes::*;
 import RenameLogicTypes::*;
@@ -98,8 +99,8 @@ module IntegerRegisterWriteStage(
             alWriteData[i].ptr = iqData[i].activeListPtr;
             alWriteData[i].loadQueuePtr = iqData[i].loadQueueRecoveryPtr;
             alWriteData[i].storeQueuePtr = iqData[i].storeQueueRecoveryPtr;
-            alWriteData[i].pc = pipeReg[i].brResult.nextAddr;
-            alWriteData[i].dataAddr = '0;
+            // A misaligned branch reports the same resolved address in mtval.
+            alWriteData[i].resultAddr = ToAddrFromPC(pipeReg[i].brResult.nextAddr);
             alWriteData[i].isBranch = (iqData[i].opType inside { INT_MOP_TYPE_BR, INT_MOP_TYPE_RIJ });
             alWriteData[i].isStore = FALSE;
             alWriteData[i].elp = iqData[i].elp;
@@ -109,16 +110,15 @@ module IntegerRegisterWriteStage(
             brResult[i] = pipeReg[i].brResult;
             brResult[i].valid = pipeReg[i].brResult.valid && update[i] && regValid[i];
             alWriteData[i].predCtx.ctx = RecoverBranchHistory(
-                brResult[i].brAddr, brResult[i].brLookup, brResult[i].execTaken
+                brResult[i].brAddr, brResult[i].groupPred.brLookup, brResult[i].execTaken
             );
-            alWriteData[i].predCtx.rasPtr = RecoverRAS_Ptr(brResult[i].rasPtr, brResult[i].brType, brResult[i].execTaken);
+            alWriteData[i].predCtx.rasPtr = RecoverRAS_Ptr(brResult[i].groupPred.rasPtr, brResult[i].brType, brResult[i].execTaken);
 
             // ExecState
             if ( update[i] ) begin
                 if (regValid[i]) begin
                     if (pipeReg[i].lplCheckFail) begin
                         alWriteData[i].state = EXEC_STATE_FAULT_LPAD;
-                        alWriteData[i].pc = iqData[i].pc;
                     end
                     else begin
                         alWriteData[i].state =
@@ -138,9 +138,6 @@ module IntegerRegisterWriteStage(
             if (alWriteData[i].state inside {EXEC_STATE_REFETCH_NEXT, EXEC_STATE_SUCCESS}) begin
                 if (brResult[i].nextAddr[INSN_ADDR_BIT_WIDTH-1:0] != 0 && brResult[i].valid) begin
                     alWriteData[i].state = EXEC_STATE_FAULT_INSN_MISALIGNED;
-                    // Save the source PC for fault recovery and the target for mtval.
-                    alWriteData[i].pc = iqData[i].pc;
-                    alWriteData[i].dataAddr = brResult[i].nextAddr;
                 end
             end
 

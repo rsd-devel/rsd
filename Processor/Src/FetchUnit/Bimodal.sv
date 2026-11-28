@@ -100,10 +100,10 @@ module Bimodal(
 
     always_comb begin
         for (int i = 0; i < INT_ISSUE_WIDTH; i++) begin
-            queueIn[i].index = ToPHT_TrainingIndex(port.brResult[i].brLookup.ctx, port.brResult[i].brAddr);
+            queueIn[i].index = ToPHT_TrainingIndex(port.brResult[i].groupPred.brLookup.ctx, port.brResult[i].brAddr);
             queueIn[i].taken = port.brResult[i].execTaken;
             // Skip reinforcement of a counter already saturated at prediction time.
-            updateValid[i] = port.brResult[i].valid && port.brResult[i].brLookup.valid &&
+            updateValid[i] = port.brResult[i].valid && port.brResult[i].groupPred.brLookup.valid &&
                              port.brResult[i].brType == BTB_COND &&
                              (port.brResult[i].btbHit || port.brResult[i].execTaken) &&
                              (port.brResult[i].execTaken ? port.brResult[i].phtPrevValue != PHT_ENTRY_MAX

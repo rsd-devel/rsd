@@ -135,8 +135,13 @@ typedef struct packed // DispatchStageRegPath
     logic    valid;     // Valid flag. If this is 0, this op is treated as NOP.
     OpInfo   opInfo;    // Decoded micro op.
 
-    PC_Path pc;        // Program counter
-    BranchPred brPred;  // Branch prediction result.
+    MDT_IndexPath mdtIndex;
+`ifdef RSD_FUNCTIONAL_SIMULATION
+    PC_Path referencePC;
+    BranchGroupPredPath referenceGroupPred;
+`endif
+    FetchGroupRefPath fetchGroup;
+    BranchInsnPredPath brPred;
 
     // elp state
     ELP_State_Type elp;
@@ -196,6 +201,8 @@ typedef struct packed // IntegerExecutionStageRegPath
     IntIssueQueueEntry intQueueData;
 
     // register read out
+    PC_Path pc;
+    BranchGroupPredPath groupPred;
     PRegDataPath operandA;
     PRegDataPath operandB;
 
@@ -353,7 +360,6 @@ typedef struct packed // MemoryAccessStageRegPath
     ActiveListIndexPath activeListPtr;  // Use to write recovery reg
     LoadQueueIndexPath loadQueueRecoveryPtr;
     StoreQueueIndexPath storeQueueRecoveryPtr;
-    AddrPath pc;
 
     logic regValid;             // Whether source operands are valid or not.
     ExecutionState execState;   // Execution status. See RenameLogicTypes.sv
@@ -388,7 +394,6 @@ typedef struct packed // MemoryRegisterWriteStageRegPath
     ActiveListIndexPath activeListPtr;
     LoadQueueIndexPath loadQueueRecoveryPtr;
     StoreQueueIndexPath storeQueueRecoveryPtr;
-    AddrPath pc;
     AddrPath addrOut;
 
     OpDst    opDst;

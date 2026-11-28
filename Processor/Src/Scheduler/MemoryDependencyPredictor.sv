@@ -5,6 +5,7 @@
 
 import BasicTypes::*;
 import SchedulerTypes::*;
+import LoadStoreUnitTypes::*;
 import ActiveListIndexTypes::*;
 
 //`define ALWAYS_SPECULATIVE
@@ -32,7 +33,7 @@ module MemoryDependencyPredictor(
     always_ff @(posedge port.clk) begin
         for (int i = 0; i < STORE_ISSUE_WIDTH; i++) begin
             learnValid[i] <= !port.rst && loadStoreUnit.memAccessOrderViolation[i];
-            learnIndex[i] <= ToMDT_Index(loadStoreUnit.conflictLoadPC[i]);
+            learnIndex[i] <= loadStoreUnit.conflictLoadMDT_Index[i];
         end
     end
 

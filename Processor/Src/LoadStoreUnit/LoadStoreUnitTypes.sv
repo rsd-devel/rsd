@@ -151,6 +151,14 @@ endfunction
 // Entries of LSQ
 //
 
+localparam MDT_ENTRY_NUM = CONF_MDT_ENTRY_NUM;
+localparam MDT_ENTRY_NUM_BIT_WIDTH = $clog2(MDT_ENTRY_NUM);
+typedef logic [MDT_ENTRY_NUM_BIT_WIDTH-1:0] MDT_IndexPath;
+
+function automatic MDT_IndexPath ToMDT_Index(PC_Path addr);
+    return addr[INSN_ADDR_BIT_WIDTH +: MDT_ENTRY_NUM_BIT_WIDTH];
+endfunction
+
 typedef struct packed // LoadQueueEntry
 {
     // Whether the load was executed using the correct source operand
@@ -164,8 +172,8 @@ typedef struct packed // LoadQueueEntry
     // Read enable signals.
     LSQ_BlockWordEnablePath wordRE;
 
-    // Addr for memory dependent predictor.
-    PC_Path pc;
+    // Identify the younger load when training the memory dependence predictor.
+    MDT_IndexPath mdtIndex;
 } LoadQueueEntry;
 
 typedef struct packed // StoreQueueAddrEntry

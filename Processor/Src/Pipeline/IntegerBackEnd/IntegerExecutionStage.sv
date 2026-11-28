@@ -88,7 +88,6 @@ module IntegerExecutionStage(
 
     IntIssueQueueEntry iqData[INT_ISSUE_WIDTH];
     IntOpInfo  intOpInfo [ INT_ISSUE_WIDTH ];
-    BranchPred bPred [ INT_ISSUE_WIDTH ];
     AddrPath pc [ INT_ISSUE_WIDTH ];
 
     PRegDataPath fuOpA [ INT_ISSUE_WIDTH ];
@@ -143,6 +142,7 @@ module IntegerExecutionStage(
 
     IntOpSubInfo intSubInfo[ INT_ISSUE_WIDTH ];
     BrOpSubInfo  brSubInfo[ INT_ISSUE_WIDTH ];
+    BranchInsnPredPath bPred[INT_ISSUE_WIDTH];
 
     always_comb begin
         stall = ctrl.backEnd.stall;
@@ -153,7 +153,8 @@ module IntegerExecutionStage(
             intOpInfo[i] = iqData[i].intOpInfo;
             intSubInfo[i] = intOpInfo[i].intSubInfo;
             brSubInfo[i] = intOpInfo[i].brSubInfo;
-            pc[i] = ToAddrFromPC(iqData[i].pc);
+            bPred[i] = brSubInfo[i].bPred;
+            pc[i] = ToAddrFromPC(pipeReg[i].pc);
             flush[i] = SelectiveFlushDetector(
                         recovery.toRecoveryPhase,
                         recovery.flushRangeHeadPtr,
@@ -203,7 +204,6 @@ module IntegerExecutionStage(
             //
             // --- 分岐
             //
-            bPred[i] = brSubInfo[i].bPred;
             isBranch[i] = ( iqData[i].opType inside { INT_MOP_TYPE_BR, INT_MOP_TYPE_RIJ } );
 
             // 分岐orレジスタ間接分岐で，条件が有効ならTaken
@@ -228,7 +228,7 @@ module IntegerExecutionStage(
                 brResult[i].nextAddr = ToPC_FromAddr(pc[i] + INSN_BYTE_WIDTH);
             end
             targetMatch[i] = bPred[i].takenAddr == brResult[i].nextAddr;
-            brResult[i].brLookup = bPred[i].brLookup;
+            brResult[i].groupPred = pipeReg[i].groupPred;
             brResult[i].btbHit = bPred[i].btbHit;
             brResult[i].btbHitWay = bPred[i].btbHitWay;
             // A return predicted through the RAS leaves the BTB fallback target untouched.
@@ -238,7 +238,6 @@ module IntegerExecutionStage(
             brResult[i].execTaken = brTaken[i];
             brResult[i].predTaken = bPred[i].predTaken;
             brResult[i].valid = isBranch[i] && pipeReg[i].valid && regValid[i];
-            brResult[i].rasPtr = bPred[i].rasPtr;
             brResult[i].phtPrevValue = bPred[i].phtPrevValue;
                     
             // 予測ミス判定

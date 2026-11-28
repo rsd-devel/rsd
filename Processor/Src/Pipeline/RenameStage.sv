@@ -107,7 +107,8 @@ module RenameStage(
     LoadStoreUnitIF.RenameStage loadStoreUnit,
     RecoveryManagerIF.RenameStage recovery,
     ControllerIF.RenameStage ctrl,
-    DebugIF.RenameStage debug
+    DebugIF.RenameStage debug,
+    FetchGroupQueueIF.RenameStage fetchGroupQueue
 );
 
     // --- Pipeline registers
@@ -182,6 +183,7 @@ module RenameStage(
                     !renameLogic.allocatable ||
                     !scheduler.allocatable ||
                     !activeList.allocatable ||
+                    !fetchGroupQueue.allocatable ||
                     !loadStoreUnit.allocatable
                 )
             ) || serialize;
@@ -288,6 +290,10 @@ module RenameStage(
         //
         // Active list allocation
         //
+        // Decode packs this bundle from a single fetch group, starting in lane zero.
+        fetchGroupQueue.allocate = update[0];
+        fetchGroupQueue.writeData.basePC = FetchGroupBasePath'(ToFetchGroupNumber(pipeReg[0].pc));
+        fetchGroupQueue.writeData.groupPred = pipeReg[0].bPred.group;
         for ( int i = 0; i < RENAME_WIDTH; i++ ) begin
             activeList.pushTail[i] = update[i];
 
@@ -295,7 +301,12 @@ module RenameStage(
                 alEntry[i].opId = pipeReg[i].opId;
             `endif
 
+`ifdef RSD_FUNCTIONAL_SIMULATION
             alEntry[i].pc = pipeReg[i].pc;
+`endif
+            alEntry[i].fetchGroup.index = fetchGroupQueue.allocatedIndex;
+            alEntry[i].fetchGroup.offset = ToFetchGroupOffset(pipeReg[i].pc);
+            nextStage[i].fetchGroup = alEntry[i].fetchGroup;
 
             alEntry[i].phyPrevDstRegNum = nextStage[i].phyPrevDstRegNum;
             alEntry[i].phyDstRegNum = nextStage[i].phyDstRegNum;
@@ -355,8 +366,12 @@ module RenameStage(
                 ( stall || clear || port.rst ) ? FALSE : valid[i];
 
             // Decoded micr-op and context.
-            nextStage[i].pc = pipeReg[i].pc;
-            nextStage[i].brPred = pipeReg[i].bPred;
+            nextStage[i].mdtIndex = ToMDT_Index(pipeReg[i].pc);
+`ifdef RSD_FUNCTIONAL_SIMULATION
+            nextStage[i].referencePC = pipeReg[i].pc;
+            nextStage[i].referenceGroupPred = pipeReg[i].bPred.group;
+`endif
+            nextStage[i].brPred = pipeReg[i].bPred.insn;
             nextStage[i].opInfo = opInfo[i];
 
             // 以下のLSQのポインタはLSQのリカバリに用いる
@@ -382,6 +397,15 @@ module RenameStage(
 `endif
     end
 
-
-
+`ifndef RSD_SYNTHESIS
+    for (genvar i = 1; i < RENAME_WIDTH; i++) begin : checkFetchGroup
+        always_ff @(posedge port.clk) begin
+            if (!port.rst && update[i])
+                assert (update[0] &&
+                    ToFetchGroupNumber(pipeReg[i].pc) == ToFetchGroupNumber(pipeReg[0].pc) &&
+                    pipeReg[i].bPred.group == pipeReg[0].bPred.group)
+                    else $fatal(1, "Rename lanes do not share a fetch group");
+        end
+    end
+`endif
 endmodule : RenameStage

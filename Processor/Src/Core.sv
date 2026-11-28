@@ -50,8 +50,8 @@ output
 `ifndef RSD_DISABLE_DEBUG_REGISTER
     Debug debug ( debugIF, lastCommittedPC );
 `else
-    always_ff @(posedge clk) begin
-        lastCommittedPC <= debugIF.lastCommittedPC;
+    always_comb begin
+        lastCommittedPC = debugIF.lastCommittedPC;
     end
 `endif
 
@@ -101,6 +101,7 @@ output
     CacheSystemIF cacheSystemIF( clk, rst );
     RenameLogicIF renameLogicIF( clk, rst, rstStart );
     ActiveListIF activeListIF( clk, rst );
+    FetchGroupQueueIF fetchGroupQueueIF( clk, rst );
     SchedulerIF schedulerIF( clk, rst, rstStart );
     WakeupSelectIF wakeupSelectIF( clk, rst, rstStart );
     RegisterFileIF registerFileIF( clk, rst, rstStart );
@@ -144,7 +145,8 @@ output
     PreDecodeStage pdStage( pdStageIF, ifStageIF, ctrlIF, debugIF, csrUnitIF );
     DecodeStage idStage( idStageIF, pdStageIF, ctrlIF, debugIF, perfCounterIF );
 
-    RenameStage rnStage( rnStageIF, idStageIF, renameLogicIF, activeListIF, schedulerIF, loadStoreUnitIF, recoveryManagerIF, ctrlIF, debugIF );
+    RenameStage rnStage( rnStageIF, idStageIF, renameLogicIF, activeListIF, schedulerIF, loadStoreUnitIF, recoveryManagerIF, ctrlIF, debugIF, fetchGroupQueueIF );
+        FetchGroupQueue fetchGroupQueue( fetchGroupQueueIF, activeListIF );
         RenameLogic renameLogic( renameLogicIF, activeListIF, recoveryManagerIF );
         RenameLogicCommitter renameLogicCommitter( renameLogicIF, activeListIF, recoveryManagerIF );
         ActiveList activeList( activeListIF, recoveryManagerIF, ctrlIF, debugIF );
@@ -163,8 +165,8 @@ output
         WakeupLogic wakeupLogic( wakeupSelectIF );
         SelectLogic selectLogic( wakeupSelectIF, recoveryManagerIF );
 
-    IntegerIssueStage intIsStage( intIsStageIF, scStageIF, schedulerIF, recoveryManagerIF, ctrlIF, debugIF );
-    IntegerRegisterReadStage intRrStage( intRrStageIF, intIsStageIF, registerFileIF, bypassNetworkIF, recoveryManagerIF, ctrlIF, debugIF );
+    IntegerIssueStage intIsStage( intIsStageIF, scStageIF, schedulerIF, fetchGroupQueueIF, recoveryManagerIF, ctrlIF, debugIF );
+    IntegerRegisterReadStage intRrStage( intRrStageIF, intIsStageIF, registerFileIF, bypassNetworkIF, fetchGroupQueueIF, recoveryManagerIF, ctrlIF, debugIF );
     IntegerExecutionStage intExStage( intExStageIF, intRrStageIF, bypassNetworkIF, recoveryManagerIF, ctrlIF, debugIF );
     IntegerRegisterWriteStage intRwStage( /*intRwStageIF,*/ intExStageIF, schedulerIF, ifStageIF, registerFileIF, activeListIF, recoveryManagerIF, ctrlIF, debugIF );
 
@@ -202,7 +204,7 @@ output
         BypassNetwork  bypassNetwork( bypassNetworkIF, ctrlIF );
     
     // A commitment stage generates a flush signal and this is send to scheduler.
-    CommitStage cmStage( cmStageIF, renameLogicIF, activeListIF, loadStoreUnitIF, recoveryManagerIF, csrUnitIF, debugIF );
+    CommitStage cmStage( cmStageIF, renameLogicIF, activeListIF, loadStoreUnitIF, recoveryManagerIF, csrUnitIF, debugIF, fetchGroupQueueIF );
         RecoveryManager recoveryManager( recoveryManagerIF, activeListIF, csrUnitIF, idStageIF, ctrlIF, perfCounterIF );
 
     CSR_Unit csrUnit(csrUnitIF, plicUnitIF, perfCounterIF);

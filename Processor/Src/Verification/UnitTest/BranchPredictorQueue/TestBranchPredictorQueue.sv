@@ -43,8 +43,8 @@ module TestBranchPredictorQueue;
         result.brType = BTB_COND;
         result.brAddr = 32'h80000000 + index * INSN_BYTE_WIDTH;
         // Use a sequential predecessor by default. Non-sequential edges specify theirs below.
-        result.brLookup.valid = TRUE;
-        result.brLookup.ctx = MakeBranchHistoryContext(result.brAddr - FETCH_GROUP_BYTE_NUM, '0, FALSE);
+        result.groupPred.brLookup.valid = TRUE;
+        result.groupPred.brLookup.ctx = MakeBranchHistoryContext(result.brAddr - FETCH_GROUP_BYTE_NUM, '0, FALSE);
         result.nextAddr = result.brAddr + 128;
         result.phtPrevValue = PHT_EntryPath'(index % PHT_ENTRY_MAX);
         return result;
@@ -161,14 +161,14 @@ module TestBranchPredictorQueue;
         callOp.brType = BTB_CALL;
         callOp.nextAddr = retOp.brAddr;
         retOp.brType = BTB_RETURN;
-        retOp.brLookup.ctx = MakeBranchHistoryContext(callOp.brAddr, '0, TRUE);
+        retOp.groupPred.brLookup.ctx = MakeBranchHistoryContext(callOp.brAddr, '0, TRUE);
         WriteBTB(callOp, retOp);
 
         ReadGroupFrom(retOp.brAddr, callOp.brAddr, '0, TRUE);
         recovery.fetchRedirect.valid = FALSE;
         ctrl.ifStage.clear = FALSE;
         #1;
-        assert (port.nextStage.brPred[0].usedRAS && fetch.fetchRequestPC === MemoryMapTypes::PC_Path'(32'h80000000))
+        assert (port.nextStage.brPred[0].insn.usedRAS && fetch.fetchRequestPC === MemoryMapTypes::PC_Path'(32'h80000000))
             else $fatal(1, "A reset RAS entry must predict the base of the return's 256 KiB region");
 
         recovery.fetchRedirect.valid = TRUE;
@@ -179,7 +179,7 @@ module TestBranchPredictorQueue;
             else $fatal(1, "The call must fetch its target");
         @(posedge clk);
         #1;
-        assert (port.nextStage.valid[0] && port.nextStage.brPred[0].usedRAS &&
+        assert (port.nextStage.valid[0] && port.nextStage.brPred[0].insn.usedRAS &&
                 fetch.fetchRequestPC == callOp.brAddr + INSN_BYTE_WIDTH)
             else $fatal(1, "Back-to-back call and return must use the new stack top without a bubble");
         recovery.fetchRedirect.valid = TRUE;
@@ -194,7 +194,7 @@ module TestBranchPredictorQueue;
         recovery.fetchRedirect.valid = FALSE;
         ctrl.ifStage.clear = FALSE;
         #1;
-        assert (port.nextStage.brPred[0].rasPtr == RAS_IndexPath'(3) && port.nextStage.brPred[0].usedRAS &&
+        assert (port.nextStage.brPred[0].group.rasPtr == RAS_IndexPath'(3) && port.nextStage.brPred[0].insn.usedRAS &&
                 fetch.fetchRequestPC == MemoryMapTypes::PC_Path'(32'h8003fffc))
             else $fatal(1, "The repaired RAS entry must predict the last word in the return's region");
         recovery.fetchRedirect.rasPush = FALSE;
@@ -206,7 +206,7 @@ module TestBranchPredictorQueue;
         end
         ctrl.ifStage.stall = FALSE;
         #1;
-        assert (port.nextStage.brPred[0].rasPtr == RAS_IndexPath'(3)) else $fatal(1, "Held return checkpoint changed");
+        assert (port.nextStage.brPred[0].group.rasPtr == RAS_IndexPath'(3)) else $fatal(1, "Held return checkpoint changed");
         @(posedge clk);
         #1;
         assert (port.rasPtr == RAS_IndexPath'(2)) else $fatal(1, "A return must pop its checkpoint once");
@@ -236,17 +236,17 @@ module TestBranchPredictorQueue;
             callOp.brAddr = firstCall.brAddr + i * CALL_STRIDE;
             retOp.brAddr = callOp.brAddr + INSN_BYTE_WIDTH;
             callOp.nextAddr = i == RAS_ENTRY_NUM ? retOp.brAddr : callOp.brAddr + CALL_STRIDE;
-            callOp.brLookup.ctx = i == 0 ? firstCall.brLookup.ctx :
+            callOp.groupPred.brLookup.ctx = i == 0 ? firstCall.groupPred.brLookup.ctx :
                 MakeBranchHistoryContext(callOp.brAddr - CALL_STRIDE, '0, TRUE);
             // Returns are reached from the next deeper return, except at the innermost call.
-            retOp.brLookup.ctx = MakeBranchHistoryContext(i == RAS_ENTRY_NUM ? callOp.brAddr : retOp.brAddr + CALL_STRIDE, '0, TRUE);
+            retOp.groupPred.brLookup.ctx = MakeBranchHistoryContext(i == RAS_ENTRY_NUM ? callOp.brAddr : retOp.brAddr + CALL_STRIDE, '0, TRUE);
             WriteBTB(callOp, retOp);
         end
         // The deepest call returns to its own return instruction for the first pop.
-        retOp.brLookup.ctx = MakeBranchHistoryContext(retOp.brAddr, '0, TRUE);
+        retOp.groupPred.brLookup.ctx = MakeBranchHistoryContext(retOp.brAddr, '0, TRUE);
         WriteBTB(retOp);
         // When the RAS wraps, the oldest surviving return leads back to the innermost one.
-        retOp.brLookup.ctx = MakeBranchHistoryContext(firstCall.brAddr + CALL_STRIDE + INSN_BYTE_WIDTH, '0, TRUE);
+        retOp.groupPred.brLookup.ctx = MakeBranchHistoryContext(firstCall.brAddr + CALL_STRIDE + INSN_BYTE_WIDTH, '0, TRUE);
         WriteBTB(retOp);
         ReadGroup(firstCall.brAddr);
         recovery.fetchRedirect.valid = FALSE;
@@ -259,7 +259,7 @@ module TestBranchPredictorQueue;
         end
         for (int i = 0; i < 2 * RAS_ENTRY_NUM; i++) begin
             #1;
-            assert (port.nextStage.valid[0] && port.nextStage.brPred[0].usedRAS &&
+            assert (port.nextStage.valid[0] && port.nextStage.brPred[0].insn.usedRAS &&
                     fetch.fetchRequestPC == retOp.brAddr - (i % RAS_ENTRY_NUM) * CALL_STRIDE)
                 else $fatal(1, "Unexpected circular RAS target on return %0d", i + 1);
             @(posedge clk);
@@ -368,7 +368,7 @@ module TestBranchPredictorQueue;
                 headCanRun = FALSE;
                 if (pending.size() != 0) begin
                     oldest = pending[0];
-                    headIndex = PHT_IndexPath'(BranchContextPHT_Row(oldest.brLookup.ctx) * FETCH_WIDTH +
+                    headIndex = PHT_IndexPath'(BranchContextPHT_Row(oldest.groupPred.brLookup.ctx) * FETCH_WIDTH +
                                                ToFetchGroupOffset(oldest.brAddr));
                     headCanRun = (headIndex / FETCH_WIDTH) % 2 != readRow[0];
                 end
@@ -393,7 +393,7 @@ module TestBranchPredictorQueue;
                 if (readTraining) rowReady = TRUE;
                 foreach (samples[i]) begin
                     bit accept;
-                    accept = freeSlots > 0 && samples[i].valid && samples[i].brLookup.valid && samples[i].brType == BTB_COND &&
+                    accept = freeSlots > 0 && samples[i].valid && samples[i].groupPred.brLookup.valid && samples[i].brType == BTB_COND &&
                         (samples[i].btbHit || samples[i].execTaken) &&
                         NextCounter(samples[i].phtPrevValue, samples[i].execTaken) != samples[i].phtPrevValue;
                     assert (enqueue[i] === accept) else $fatal(1, "PHT %m queue write mismatch on lane %0d", i);
@@ -566,7 +566,7 @@ module TestBranchPredictorQueue;
         history = USE_GSHARE ? '1 : '0;
         result.phtPrevValue = PHT_ENTRY_MAX;
         result.execTaken = FALSE;
-        result.brLookup.ctx = MakeBranchHistoryContext(result.brAddr - FETCH_GROUP_BYTE_NUM, history, FALSE);
+        result.groupPred.brLookup.ctx = MakeBranchHistoryContext(result.brAddr - FETCH_GROUP_BYTE_NUM, history, FALSE);
         @(negedge clk);
         port.brResult[INT_ISSUE_WIDTH-1] = result;
         @(negedge clk);
@@ -579,7 +579,7 @@ module TestBranchPredictorQueue;
         recovery.fetchRedirect.predCtx.ctx = MakeBranchHistoryContext(result.brAddr - FETCH_GROUP_BYTE_NUM, history, FALSE);
         @(posedge clk);
         #1;
-        assert (BranchContextHistory(port.nextStage.brPred[0].brLookup.ctx) === history)
+        assert (BranchContextHistory(port.nextStage.brPred[0].group.brLookup.ctx) === history)
             else $fatal(1, "Fetch did not restore the selected branch history");
         @(negedge clk);
         recovery.fetchRedirect.pc = result.brAddr + FETCH_WIDTH * INSN_BYTE_WIDTH;
@@ -588,16 +588,16 @@ module TestBranchPredictorQueue;
             USE_GSHARE ? BranchGlobalHistoryPath'(1) : '0, FALSE);
         @(posedge clk);
         #1;
-        assert (port.nextStage.pc === recovery.fetchRedirect.pc && !port.nextStage.brPred[0].brLookup.valid &&
-                BranchContextHistory(port.nextStage.brPred[0].brLookup.ctx) === history)
+        assert (port.nextStage.pc === recovery.fetchRedirect.pc && !port.nextStage.brPred[0].group.brLookup.valid &&
+                BranchContextHistory(port.nextStage.brPred[0].group.brLookup.ctx) === history)
             else $fatal(1, "Fetch must redirect to the supplied PC while keeping its history");
         @(negedge clk);
         recovery.fetchRedirect.restorePredCtx = TRUE;
         CompleteWarmRedirect();
         assert (port.nextStage.pc === recovery.fetchRedirect.pc &&
-                BranchContextHistory(port.nextStage.brPred[0].brLookup.ctx) === (USE_GSHARE ? BranchGlobalHistoryPath'(1) : '0) &&
-                port.nextStage.brPred[0].brLookup.valid &&
-                BranchContextBTB_Set(port.nextStage.brPred[0].brLookup.ctx) === ToBTB_Set(result.brAddr))
+                BranchContextHistory(port.nextStage.brPred[0].group.brLookup.ctx) === (USE_GSHARE ? BranchGlobalHistoryPath'(1) : '0) &&
+                port.nextStage.brPred[0].group.brLookup.valid &&
+                BranchContextBTB_Set(port.nextStage.brPred[0].group.brLookup.ctx) === ToBTB_Set(result.brAddr))
             else $fatal(1, "The redirected group must carry its restored history and predecessor set together");
         @(negedge clk);
         recovery.fetchRedirect.predCtx.ctx = '0;
@@ -643,13 +643,13 @@ module TestBranchPredictorQueue;
                 BTB_Entry entry;
                 oldest = pending.pop_front();
                 entry = BTB_Entry'(btb.writeRow[btb.writeWay]);
-                assert (btb.writeSet == BranchContextBTB_Set(oldest.brLookup.ctx) &&
+                assert (btb.writeSet == BranchContextBTB_Set(oldest.groupPred.brLookup.ctx) &&
                         entry.tag == ToBTB_Tag(oldest.brAddr) && entry.data == ToBTB_Addr(oldest.nextAddr) &&
                         entry.brType == oldest.brType && (!oldest.btbHit || btb.writeWay == oldest.btbHitWay))
                     else $fatal(1, "BTB table write did not match the oldest training request");
             end
             foreach (port.brResult[i]) begin
-                accept = port.brResult[i].valid && port.brResult[i].brLookup.valid && port.brResult[i].execTaken &&
+                accept = port.brResult[i].valid && port.brResult[i].groupPred.brLookup.valid && port.brResult[i].execTaken &&
                          !port.brResult[i].btbEntryCorrect && pending.size() < BTB_QUEUE_SIZE;
                 assert (btb.trainingQueue.writeEnable[i] === accept) else $fatal(1, "BTB queue write mismatch on lane %0d", i);
                 if (accept) pending.push_back(port.brResult[i]);
@@ -745,7 +745,7 @@ module TestBranchPredictorQueue;
         branch = MakeResult('h3658 / INSN_BYTE_WIDTH);
         branch.phtPrevValue = PHT_ENTRY_MAX;
         branch.nextAddr = 32'h800034d8;
-        branch.brLookup.ctx = MakeBranchHistoryContext(PREDECESSOR, '0, FALSE);
+        branch.groupPred.brLookup.ctx = MakeBranchHistoryContext(PREDECESSOR, '0, FALSE);
         WriteBTB(branch);
         ReadGroupFrom(branch.brAddr, PREDECESSOR);
         CheckBTB(ToFetchGroupOffset(branch.brAddr), branch);
@@ -790,7 +790,7 @@ module TestBranchPredictorQueue;
         CheckResetBTB(first.brAddr - FETCH_GROUP_BYTE_NUM);
         ReadGroup(first.brAddr);
         CheckBTB(0, '0);
-        assert (!port.nextStage.brPred[0].predTaken) else $fatal(1, "A BTB miss predicted taken");
+        assert (!port.nextStage.brPred[0].insn.predTaken) else $fatal(1, "A BTB miss predicted taken");
         // Leave a strongly not-taken counter at the address of the upcoming jump.
         updated = last;
         updated.btbHit = TRUE;
@@ -807,9 +807,9 @@ module TestBranchPredictorQueue;
         recovery.fetchRedirect.valid = FALSE;
         ctrl.ifStage.clear = FALSE;
         #1;
-        assert (port.nextStage.brPred[0].predTaken && port.nextStage.brPred[0].takenAddr == first.nextAddr &&
+        assert (port.nextStage.brPred[0].insn.predTaken && port.nextStage.brPred[0].insn.takenAddr == first.nextAddr &&
                 fetch.fetchRequestPC == first.nextAddr &&
-                fetch.fetchRequestHistory == ExpectedTakenHistory(BranchContextHistory(port.nextStage.brPred[0].brLookup.ctx), first.brAddr))
+                fetch.fetchRequestHistory == ExpectedTakenHistory(BranchContextHistory(port.nextStage.brPred[0].group.brLookup.ctx), first.brAddr))
             else $fatal(1, "Fetch did not select the first taken conditional branch");
         recovery.fetchRedirect.valid = TRUE;
         ctrl.ifStage.clear = TRUE;
@@ -830,11 +830,11 @@ module TestBranchPredictorQueue;
         recovery.fetchRedirect.valid = FALSE;
         ctrl.ifStage.clear = FALSE;
         #1;
-        assert (port.nextStage.valid[0] && port.nextStage.brPred[0].predTaken &&
-                port.nextStage.brPred[0].takenAddr == last.nextAddr &&
+        assert (port.nextStage.valid[0] && port.nextStage.brPred[0].insn.predTaken &&
+                port.nextStage.brPred[0].insn.takenAddr == last.nextAddr &&
                 port.phtPrevValue[FETCH_WIDTH-1] == 0 && bimodalPort.phtPrevValue[FETCH_WIDTH-1] == 0 &&
                 fetch.fetchRequestPC == last.nextAddr &&
-                fetch.fetchRequestHistory == ExpectedTakenHistory(BranchContextHistory(port.nextStage.brPred[0].brLookup.ctx), last.brAddr))
+                fetch.fetchRequestHistory == ExpectedTakenHistory(BranchContextHistory(port.nextStage.brPred[0].group.brLookup.ctx), last.brAddr))
             else $fatal(1, "Fetch must skip the earlier branch and take the jump independently of its counter");
         recovery.fetchRedirect.valid = TRUE;
         ctrl.ifStage.clear = TRUE;
@@ -889,8 +889,8 @@ module TestBranchPredictorQueue;
         WriteBTB(updated, updated);
         DrainPHT();
         ReadGroup(first.brAddr);
-        assert (!port.nextStage.brPred[0].predTaken && port.nextStage.brPred[FETCH_WIDTH-1].predTaken &&
-                port.nextStage.brPred[FETCH_WIDTH-1].takenAddr == last.nextAddr)
+        assert (!port.nextStage.brPred[0].insn.predTaken && port.nextStage.brPred[FETCH_WIDTH-1].insn.predTaken &&
+                port.nextStage.brPred[FETCH_WIDTH-1].insn.takenAddr == last.nextAddr)
             else $fatal(1, "Fetch did not skip the not-taken conditional branch");
 
         // The taken jump discards the conditional hit after it, including its history update.
@@ -903,9 +903,9 @@ module TestBranchPredictorQueue;
         recovery.fetchRedirect.valid = FALSE;
         ctrl.ifStage.clear = FALSE;
         #1;
-        assert (port.nextStage.brPred[0].predTaken && port.nextStage.brPred[0].takenAddr == first.nextAddr &&
+        assert (port.nextStage.brPred[0].insn.predTaken && port.nextStage.brPred[0].insn.takenAddr == first.nextAddr &&
                 fetch.fetchRequestPC == first.nextAddr &&
-                fetch.fetchRequestHistory == ExpectedTakenHistory(BranchContextHistory(port.nextStage.brPred[0].brLookup.ctx), first.brAddr))
+                fetch.fetchRequestHistory == ExpectedTakenHistory(BranchContextHistory(port.nextStage.brPred[0].group.brLookup.ctx), first.brAddr))
             else $fatal(1, "A conditional hit after a taken jump updated the history");
         recovery.fetchRedirect.valid = TRUE;
         ctrl.ifStage.clear = TRUE;
@@ -917,7 +917,7 @@ module TestBranchPredictorQueue;
         // while the single port is free. The held prediction still uses the old row.
         neighbor = MakeResult(0);
         neighbor.brAddr = last.nextAddr;
-        neighbor.brLookup.ctx = MakeBranchHistoryContext(last.brAddr, '0, TRUE);
+        neighbor.groupPred.brLookup.ctx = MakeBranchHistoryContext(last.brAddr, '0, TRUE);
         neighbor.nextAddr = last.nextAddr + FETCH_GROUP_BYTE_NUM;
         neighbor.brType = BTB_JUMP;
         WriteBTB(neighbor);
@@ -929,7 +929,7 @@ module TestBranchPredictorQueue;
         updated.nextAddr += FETCH_GROUP_BYTE_NUM;
         SendResults(updated);
         ReadGroup(last.brAddr);
-        beforeBranch = BranchContextHistory(port.nextStage.brPred[0].brLookup.ctx);
+        beforeBranch = BranchContextHistory(port.nextStage.brPred[0].group.brLookup.ctx);
         afterBranch = ExpectedTakenHistory(beforeBranch, last.brAddr);
         recovery.fetchRedirect.valid = FALSE;
         ctrl.ifStage.clear = FALSE;
@@ -948,12 +948,12 @@ module TestBranchPredictorQueue;
         #1;
         assert (fetch.fetchRequestPC == last.nextAddr && fetch.fetchRequestHistory == afterBranch &&
                 port.nextStage.valid[0] && port.nextStage.pc == last.brAddr &&
-                BranchContextHistory(port.nextStage.brPred[0].brLookup.ctx) == beforeBranch)
+                BranchContextHistory(port.nextStage.brPred[0].group.brLookup.ctx) == beforeBranch)
             else $fatal(1, "Fetch lost the held source group checkpoint on stall release");
         @(posedge clk);
         #1;
         assert (port.nextStage.valid[0] && port.nextStage.pc == neighbor.brAddr &&
-                port.nextStage.brPred[0].predTaken && fetch.fetchRequestPC == neighbor.nextAddr)
+                port.nextStage.brPred[0].insn.predTaken && fetch.fetchRequestPC == neighbor.nextAddr)
             else $fatal(1, "Fetch did not preserve the successor's captured target through the stall");
         recovery.fetchRedirect.valid = TRUE;
         ctrl.ifStage.clear = TRUE;
@@ -986,15 +986,15 @@ module TestBranchPredictorQueue;
         ctrl.ifStage.clear = FALSE;
         @(posedge clk);
         #1;
-        assert (port.nextStage.pc == SUCCESSOR && port.nextStage.brPred[0].brLookup.valid &&
-                BranchContextPHT_Row(port.nextStage.brPred[0].brLookup.ctx) == sourceRow)
+        assert (port.nextStage.pc == SUCCESSOR && port.nextStage.brPred[0].group.brLookup.valid &&
+                BranchContextPHT_Row(port.nextStage.brPred[0].group.brLookup.ctx) == sourceRow)
             else $fatal(1, "Expected successor %h row %h, got PC %h valid %b row %h",
-                        SUCCESSOR, sourceRow, port.nextStage.pc, port.nextStage.brPred[0].brLookup.valid,
-                        BranchContextPHT_Row(port.nextStage.brPred[0].brLookup.ctx));
+                        SUCCESSOR, sourceRow, port.nextStage.pc, port.nextStage.brPred[0].group.brLookup.valid,
+                        BranchContextPHT_Row(port.nextStage.brPred[0].group.brLookup.ctx));
         result = MakeResult(0, TRUE);
         result.brAddr = SUCCESSOR;
-        result.brLookup = port.nextStage.brPred[0].brLookup;
-        result.phtPrevValue = port.nextStage.brPred[0].phtPrevValue;
+        result.groupPred.brLookup = port.nextStage.brPred[0].group.brLookup;
+        result.phtPrevValue = port.nextStage.brPred[0].insn.phtPrevValue;
         result.execTaken = FALSE;
         // Train while Fetch reads a different row and history. The same B under another A stays cold.
         recovery.fetchRedirect.valid = TRUE;
@@ -1025,9 +1025,9 @@ module TestBranchPredictorQueue;
         recovery.fetchRedirect.restorePredCtx = FALSE;
         @(posedge clk);
         #1;
-        assert (!port.nextStage.brPred[0].brLookup.valid && port.phtPrevValue[0] == 0 &&
+        assert (!port.nextStage.brPred[0].group.brLookup.valid && port.phtPrevValue[0] == 0 &&
                 bimodalPort.phtPrevValue[0] == 0) else $fatal(1, "A cold redirect used a PHT prediction");
-        result.brLookup = port.nextStage.brPred[0].brLookup;
+        result.groupPred.brLookup = port.nextStage.brPred[0].group.brLookup;
         SendResults(result);
         DrainPHT();
         ReadGroupFrom(SUCCESSOR, SOURCE, history);
@@ -1052,7 +1052,7 @@ module TestBranchPredictorQueue;
             else $fatal(1, "Stall entry did not capture B's counters for C");
         result = MakeResult(0, TRUE);
         result.brAddr = C;
-        result.brLookup.ctx = MakeBranchHistoryContext(B, '0, FALSE);
+        result.groupPred.brLookup.ctx = MakeBranchHistoryContext(B, '0, FALSE);
         result.execTaken = FALSE;
         result.phtPrevValue = port.phtPrevValue[0];
         SendResults(result);
@@ -1080,16 +1080,16 @@ module TestBranchPredictorQueue;
         second.nextAddr += FETCH_GROUP_BYTE_NUM;
         predecessor1 = first.brAddr - 3 * FETCH_GROUP_BYTE_NUM;
         predecessor2 = first.brAddr + 5 * FETCH_GROUP_BYTE_NUM;
-        first.brLookup.ctx = MakeBranchHistoryContext(predecessor1, '0, FALSE);
-        second.brLookup.ctx = MakeBranchHistoryContext(predecessor2, '0, FALSE);
+        first.groupPred.brLookup.ctx = MakeBranchHistoryContext(predecessor1, '0, FALSE);
+        second.groupPred.brLookup.ctx = MakeBranchHistoryContext(predecessor2, '0, FALSE);
         WriteBTB(first, second);
         ReadGroupFrom(first.brAddr, predecessor1);
         CheckBTB(0, first);
-        assert (port.nextStage.brPred[0].brLookup == first.brLookup)
+        assert (port.nextStage.brPred[0].group.brLookup == first.groupPred.brLookup)
             else $fatal(1, "First predecessor context did not reach the predicted branch");
         ReadGroupFrom(second.brAddr, predecessor2);
         CheckBTB(0, second);
-        assert (port.nextStage.brPred[0].brLookup == second.brLookup)
+        assert (port.nextStage.brPred[0].group.brLookup == second.groupPred.brLookup)
             else $fatal(1, "Second predecessor context did not reach the predicted branch");
 
         // A second redirect can arrive before the first raw row reaches its FF.
@@ -1110,18 +1110,18 @@ module TestBranchPredictorQueue;
         @(posedge clk);
         #1;
         CheckBTB(0, '0);
-        assert (!port.nextStage.brPred[0].brLookup.valid) else $fatal(1, "A cold redirect reused a predecessor");
+        assert (!port.nextStage.brPred[0].group.brLookup.valid) else $fatal(1, "A cold redirect reused a predecessor");
         recovery.fetchRedirect.valid = FALSE;
         ctrl.ifStage.clear = FALSE;
         @(posedge clk);
         #1;
         assert (port.nextStage.valid[0] && port.nextStage.pc == first.brAddr + FETCH_GROUP_BYTE_NUM &&
-                port.nextStage.brPred[0].brLookup.valid &&
-                BranchContextBTB_Set(port.nextStage.brPred[0].brLookup.ctx) == ToBTB_Set(first.brAddr))
+                port.nextStage.brPred[0].group.brLookup.valid &&
+                BranchContextBTB_Set(port.nextStage.brPred[0].group.brLookup.ctx) == ToBTB_Set(first.brAddr))
             else $fatal(1, "The first sequential successor must have a known predecessor");
         recovery.fetchRedirect.valid = TRUE;
         ctrl.ifStage.clear = TRUE;
-        first.brLookup.valid = FALSE;
+        first.groupPred.brLookup.valid = FALSE;
         SendResults(first);
         assert (!btb.updatePending) else $fatal(1, "A cold lookup must not train an unrelated BTB set");
         ReadGroupFrom(second.brAddr, predecessor2);
@@ -1129,7 +1129,7 @@ module TestBranchPredictorQueue;
 
         // These successors use the same row and differ only in the top bit of the low tag field.
         second.brAddr = first.brAddr ^ MemoryMapTypes::PC_Path'(FETCH_GROUP_BYTE_NUM << (BTB_TAG_LOW_WIDTH - 1));
-        second.brLookup.ctx = first.brLookup.ctx;
+        second.groupPred.brLookup.ctx = first.groupPred.brLookup.ctx;
         WriteBTB(second);
         ReadGroupFrom(first.brAddr, predecessor1);
         CheckBTB(0, first);
@@ -1146,7 +1146,7 @@ module TestBranchPredictorQueue;
             jumps[i].brType = BTB_JUMP;
             if (i != 0) begin
                 jumps[i-1].nextAddr = jumps[i].brAddr;
-                jumps[i].brLookup.ctx = MakeBranchHistoryContext(jumps[i-1].brAddr, entryHistory[i-1], TRUE);
+                jumps[i].groupPred.brLookup.ctx = MakeBranchHistoryContext(jumps[i-1].brAddr, entryHistory[i-1], TRUE);
                 entryHistory[i] = ExpectedTakenHistory(entryHistory[i-1], jumps[i-1].brAddr);
             end
         end
@@ -1161,8 +1161,8 @@ module TestBranchPredictorQueue;
             #1;
             CheckBTB(0, jumps[i]);
             assert (port.nextStage.valid[0] && port.pcOut == jumps[i].brAddr &&
-                    port.nextStage.brPred[0].brLookup.valid &&
-                    port.nextStage.brPred[0].brLookup.ctx == jumps[i].brLookup.ctx &&
+                    port.nextStage.brPred[0].group.brLookup.valid &&
+                    port.nextStage.brPred[0].group.brLookup.ctx == jumps[i].groupPred.brLookup.ctx &&
                     fetch.fetchRequestHistory == entryHistory[i+1] &&
                     port.phtReadRow == ToPHT_Row(jumps[i+1].brAddr, entryHistory[i+1]) &&
                     fetch.fetchRequestPC == jumps[i+1].brAddr &&

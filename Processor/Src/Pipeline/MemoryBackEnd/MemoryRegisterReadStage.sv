@@ -17,23 +17,6 @@ import PipelineTypes::*;
 import DebugTypes::*;
 
 //
-// --- オペランドの選択
-//
-function automatic DataPath SelectOperand(
-input
-    OpOperandType opType, DataPath regV, DataPath immV, DataPath pcV
-);
-    case( opType )
-    default:    // OOT_REG
-        return regV;
-    OOT_IMM:
-        return immV;
-    OOT_PC:
-        return pcV;
-    endcase
-endfunction
-
-//
 // --- Memory Register Read Stage
 //
 module MemoryRegisterReadStage(
@@ -72,8 +55,6 @@ module MemoryRegisterReadStage(
 
 
     // Operand
-    DataPath immOut [ MEM_ISSUE_WIDTH ];
-    AddrPath pc [ MEM_ISSUE_WIDTH ];
     PRegDataPath operandA [ MEM_ISSUE_WIDTH ];
     PRegDataPath operandB [ MEM_ISSUE_WIDTH ];
 
@@ -96,7 +77,6 @@ module MemoryRegisterReadStage(
             memOpInfo[i] = iqData[i].memOpInfo;
             opSrc[i] = iqData[i].opSrc;
             opDst[i] = iqData[i].opDst;
-            pc[i] = iqData[i].pc;
 
             //
             // Register file
@@ -122,19 +102,9 @@ module MemoryRegisterReadStage(
             //
             // --- オペランド選択
             //
-            immOut[i] = '0; //RISCVにおいて即値をオペランドにとるようなロード/ストアはない(アドレス計算はExecutionStage)
-            operandA[i].data = SelectOperand(
-                memOpInfo[i].operandTypeA,
-                registerFile.memSrcRegDataA[i].data,
-                immOut[i],
-                pc[i]
-            );
-            operandB[i].data = SelectOperand(
-                memOpInfo[i].operandTypeB,
-                registerFile.memSrcRegDataB[i].data,
-                immOut[i],
-                pc[i]
-            );
+            // The execution stage applies the immediate in address calculations.
+            operandA[i].data = memOpInfo[i].operandTypeA == OOT_IMM ? '0 : registerFile.memSrcRegDataA[i].data;
+            operandB[i].data = memOpInfo[i].operandTypeB == OOT_IMM ? '0 : registerFile.memSrcRegDataB[i].data;
             operandA[i].valid = (memOpInfo[i].operandTypeA != OOT_REG || registerFile.memSrcRegDataA[i].valid);
             operandB[i].valid = (memOpInfo[i].operandTypeB != OOT_REG || registerFile.memSrcRegDataB[i].valid);
 
@@ -182,4 +152,15 @@ module MemoryRegisterReadStage(
         end
 `endif
     end
+
+`ifdef RSD_FUNCTIONAL_SIMULATION
+    for (genvar i = 0; i < MEM_ISSUE_WIDTH; i++) begin : checkOperands
+        always_ff @(posedge port.clk) begin
+            if (nextStage[i].valid) begin
+                assert (memOpInfo[i].operandTypeA != OOT_PC && memOpInfo[i].operandTypeB != OOT_PC)
+                    else $error("Only the integer pipeline accepts PC operands.");
+            end
+        end
+    end
+`endif
 endmodule : MemoryRegisterReadStage

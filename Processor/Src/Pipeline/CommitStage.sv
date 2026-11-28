@@ -234,10 +234,11 @@ module CommitStage(
     LoadStoreUnitIF.CommitStage loadStoreUnit,
     RecoveryManagerIF.CommitStage recovery,
     CSR_UnitIF.CommitStage csrUnit,
-    DebugIF.CommitStage debug
+    DebugIF.CommitStage debug,
+    FetchGroupQueueIF.CommitStage fetchGroupQueue
 );
 
-    logic toRecoveryPhase;
+    logic canStartRecovery;
 
     logic commit [ COMMIT_WIDTH ];
     logic last [ COMMIT_WIDTH ];
@@ -263,17 +264,33 @@ module CommitStage(
 
     PipelinePhase phase;
 
-    PC_Path lastCommittedPC, prevLastCommittedPC;
+    FetchGroupRefPath lastCommitRef, recoveryRef;
+    logic readRecoveryPC, splitRecovery;
+    logic regCommitValid;
+    BTB_OffsetPath regCommitOffset, regRecoveryOffset;
+    PC_Path lastCommittedPC, regLastCommittedPC;
 
-    always_ff@(posedge port.clk) begin
-        prevLastCommittedPC <= lastCommittedPC;
-        /*
-        for (int i=0; i < COMMIT_WIDTH; ++i) begin
-            if(commit[i] & |activeList.fflagsData[i]) begin
-                $display("%x %b", alReadData[i].pc, activeList.fflagsData[i]);
-            end
+    // The synchronous row supplies the PC of the retirement that just took effect.
+    // The held value keeps the board monitor stable while recovery uses the port.
+    always_ff @(posedge port.clk) begin
+        if (port.rst) begin
+            regCommitValid <= FALSE;
+            regLastCommittedPC <= '0;
         end
-        */
+        else begin
+            regCommitValid <= commit[0];
+            if (regCommitValid)
+                regLastCommittedPC <= lastCommittedPC;
+        end
+        regCommitOffset <= lastCommitRef.offset;
+        regRecoveryOffset <= recoveryRef.offset;
+    end
+
+    always_comb begin
+        lastCommittedPC = regCommitValid ?
+            FetchGroupPC(fetchGroupQueue.commitReadData, regCommitOffset) : regLastCommittedPC;
+        debug.lastCommittedPC = lastCommittedPC;
+        recovery.fetchGroupPC = FetchGroupPC(fetchGroupQueue.commitReadData, regRecoveryOffset);
     end
 
     always_comb begin
@@ -294,7 +311,7 @@ module CommitStage(
         // Decide which instructions are committed.
         DecideCommit(
             .commit(commit),
-            .toRecoveryPhase(toRecoveryPhase),
+            .toRecoveryPhase(canStartRecovery),
             .recoveredIndex(recoveryOpIndex),
             .refetchType(refetchType),
             .recoveryCause(recoveryCause),
@@ -309,12 +326,14 @@ module CommitStage(
 
         // Count released micro-ops separately from retired instructions.
         commitNum = 0;
+        lastCommitRef = '0;
         retireNum = 0;
         commitLoadNum = 0;
         commitStoreNum = 0;
         for (int i = 0; i < COMMIT_WIDTH; i++) begin
             if (commit[i]) begin
                 commitNum++;
+                lastCommitRef = alReadData[i].fetchGroup;
                 // ECALL/EBREAK release resources but do not retire. xRET does.
                 if (last[i] && !(execState[i] inside {
                     EXEC_STATE_TRAP_ECALL, EXEC_STATE_TRAP_EBREAK
@@ -352,17 +371,18 @@ module CommitStage(
         loadStoreUnit.commitStoreNum = commitStoreNum;
 
         // To RecoveryManager
-        recovery.exceptionDetectedInCommitStage = toRecoveryPhase;
+        // Different rows need two reads. Retire the older prefix now and leave
+        // the faulting instruction at the head for the next commit decision.
+        recoveryRef = alReadData[recoveryOpIndex].fetchGroup;
+        // Only a branch redirect uses an address supplied by execution.
+        readRecoveryPC = canStartRecovery && refetchType != REFETCH_TYPE_BRANCH_TARGET;
+        splitRecovery = readRecoveryPC && commit[0] && lastCommitRef.index != recoveryRef.index;
+        fetchGroupQueue.commitReadIndex = (readRecoveryPC && !commit[0]) ?
+            recoveryRef.index : lastCommitRef.index;
+        recovery.exceptionDetectedInCommitStage = canStartRecovery && !splitRecovery;
         recovery.refetchTypeFromCommitStage = refetchType;
         recovery.recoveryOpIndex = recoveryOpIndex;
         recovery.recoveryCauseFromCommitStage = recoveryCause;
-
-        // lastCommittedPC
-        lastCommittedPC = prevLastCommittedPC;
-        for (int i = 0; i < COMMIT_WIDTH; i++) begin
-            if (commit[i])
-                lastCommittedPC = alReadData[i].pc;
-        end
 
         // CSR Update
         csrUnit.retireNum = retireNum;
@@ -389,7 +409,7 @@ module CommitStage(
         // Debug Register
         for (int i = 0; i < COMMIT_WIDTH; i++) begin
 `ifndef RSD_DISABLE_DEBUG_REGISTER
-            debug.toRecoveryPhase = toRecoveryPhase;
+            debug.toRecoveryPhase = canStartRecovery && !splitRecovery;
             debug.cmReg[i].commit = commit[i];
             debug.cmReg[i].flush =
                 (i < renameLogic.flushNum) && recovery.renameLogicRecoveryRMT;
@@ -400,9 +420,28 @@ module CommitStage(
             debug.cmReg[i].phyReleasedReg = renameLogic.phyReleasedReg[i];
 `endif
 `endif
-            debug.lastCommittedPC = lastCommittedPC;
         end
     end
+
+`ifdef RSD_FUNCTIONAL_SIMULATION
+    // Compare the RAM response against the PC previously carried by every AL entry.
+    PC_Path expectedCommitPC, expectedRecoveryPC;
+    logic regRecoveryPC_Valid;
+    always_ff @(posedge port.clk) begin
+        regRecoveryPC_Valid <= !port.rst && readRecoveryPC && !splitRecovery;
+        for (int i = 0; i < COMMIT_WIDTH; i++) begin
+            if (commit[i])
+                expectedCommitPC <= alReadData[i].pc;
+        end
+        if (readRecoveryPC)
+            expectedRecoveryPC <= alReadData[recoveryOpIndex].pc;
+    end
+    `RSD_ASSERT_CLK(port.clk, port.rst || !regCommitValid || lastCommittedPC == expectedCommitPC,
+        "Retired PC disagrees with its fetch group.");
+    `RSD_ASSERT_CLK(port.clk, port.rst || !regRecoveryPC_Valid ||
+        FetchGroupPC(fetchGroupQueue.commitReadData, regRecoveryOffset) == expectedRecoveryPC,
+        "Recovery PC disagrees with its fetch group.");
+`endif
 
     generate
         for (genvar i = 0; i < COMMIT_WIDTH; i++) begin

@@ -92,7 +92,11 @@ typedef struct packed // ActiveListEntry
         OpId      opId;
     `endif
 
+    FetchGroupRefPath fetchGroup;
+`ifdef RSD_FUNCTIONAL_SIMULATION
+    // Reference for per-lane retirement tracing and queue checks.
     PC_Path pc;
+`endif
     
     LRegNumPath logDstRegNum;
     logic writeReg;
@@ -124,9 +128,8 @@ typedef struct packed // ActiveListWriteData
     LoadQueueIndexPath loadQueuePtr;
     StoreQueueIndexPath storeQueuePtr;
     ExecutionState      state;
-    PC_Path             pc;
     BranchRecoveryPath predCtx; // Predictor state for the resolved successor.
-    AddrPath            dataAddr;
+    AddrPath           resultAddr; // Resolved branch successor or trap value.
     logic               isBranch;
     logic               isStore;
     ELP_State_Type       elp;       // State before this instruction.
@@ -158,7 +161,7 @@ typedef struct packed // BrOpInfo
     OpOperandType operandTypeB;
 
     BTB_BranchType brType;
-    BranchPred bPred;
+    BranchInsnPredPath bPred;
     BranchDisplacement brDisp;        // 分岐ターゲット
 } BrOpSubInfo;
 
@@ -210,7 +213,12 @@ typedef struct packed // IntIssueQueueEntry
     StoreQueueIndexPath storeQueueRecoveryPtr;    //for recovery
     OpSrc opSrc;
     OpDst opDst;
-    PC_Path pc;
+    FetchGroupRefPath fetchGroup;
+`ifdef RSD_FUNCTIONAL_SIMULATION
+    // Independent reference for ordinary issue and replay reads.
+    PC_Path referencePC;
+    BranchGroupPredPath referenceGroupPred;
+`endif
     ELP_State_Type elp;
     ELP_State_Type nextELP;
 } IntIssueQueueEntry;
@@ -255,7 +263,6 @@ typedef struct packed // ComplexIssueQueueEntry
     StoreQueueIndexPath storeQueueRecoveryPtr;    //for recovery
     OpSrc opSrc;
     OpDst opDst;
-    PC_Path pc;
 } ComplexIssueQueueEntry;
 
 typedef struct packed // MemOpInfo
@@ -318,7 +325,7 @@ typedef struct packed // MemIssueQueueEntry
     StoreQueueIndexPath storeQueueRecoveryPtr;    //for recovery
     OpSrc opSrc;
     OpDst opDst;
-    PC_Path pc;
+    MDT_IndexPath mdtIndex;
 
     logic serialized;
     ELP_State_Type elp;
@@ -349,7 +356,6 @@ typedef struct packed // FPIssueQueueEntry
     StoreQueueIndexPath storeQueueRecoveryPtr;    //for recovery
     OpSrc opSrc;
     OpDst opDst;
-    PC_Path pc;
 } FPIssueQueueEntry;
 
 //
@@ -422,22 +428,10 @@ typedef logic [REPLAY_QUEUE_ENTRY_NUM_BIT_WIDTH-1 : 0] ReplayQueueIndexPath;
 typedef logic [REPLAY_QUEUE_ENTRY_NUM_BIT_WIDTH : 0] ReplayQueueCountPath;
 
 // Memory Dependent Predictor
-localparam MDT_ENTRY_NUM = CONF_MDT_ENTRY_NUM;
-localparam MDT_ENTRY_NUM_BIT_WIDTH = $clog2(MDT_ENTRY_NUM);
-typedef logic [MDT_ENTRY_NUM_BIT_WIDTH-1:0] MDT_IndexPath;
-
 typedef struct packed // struct MDT_Entry
 {
     logic counter;
     //logic [MDT_ENTRY_WIDTH-1:0] counter; // for expand counter width
 } MDT_Entry;
-
-function automatic MDT_IndexPath ToMDT_Index(PC_Path addr);
-    return
-        addr[
-            MDT_ENTRY_NUM_BIT_WIDTH + INSN_ADDR_BIT_WIDTH - 1: 
-            INSN_ADDR_BIT_WIDTH
-        ];
-endfunction
 
 endpackage : SchedulerTypes

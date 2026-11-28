@@ -235,17 +235,19 @@ module FetchStage(
         for (int fetchLane = 0; fetchLane < FETCH_WIDTH; fetchLane++) begin
             BTB_OffsetPath groupOffset;
             groupOffset = BTB_OffsetPath'((fetchStartOffset + fetchLane) % FETCH_WIDTH);
-            nextStage.brPred[fetchLane].predTaken = responsePrediction.takenByGroupOffset[groupOffset];
-            nextStage.brPred[fetchLane].takenAddr = responsePrediction.takenByGroupOffset[groupOffset] ? responseTakenAddr : '0;
-            nextStage.brPred[fetchLane].takenAddrChangedAtDecode = FALSE;
-            nextStage.brPred[fetchLane].usedRAS = responsePrediction.usedRAS && responsePrediction.takenByGroupOffset[groupOffset];
-            nextStage.brPred[fetchLane].btbBrType = responsePrediction.btbBrType[groupOffset];
-            nextStage.brPred[fetchLane].brLookup = responsePrediction.brLookup;
-            nextStage.brPred[fetchLane].btbHit = responsePrediction.btbHit[groupOffset];
-            nextStage.brPred[fetchLane].btbHitWay = responsePrediction.btbHitWay[groupOffset];
-            nextStage.brPred[fetchLane].phtPrevValue = responsePrediction.phtPrevValue[groupOffset];
+            nextStage.brPred[fetchLane].insn.predTaken = responsePrediction.takenByGroupOffset[groupOffset];
+            nextStage.brPred[fetchLane].insn.takenAddr =
+                responsePrediction.takenByGroupOffset[groupOffset] ? responseTakenAddr : '0;
+            nextStage.brPred[fetchLane].insn.takenAddrChangedAtDecode = FALSE;
+            nextStage.brPred[fetchLane].insn.usedRAS =
+                responsePrediction.usedRAS && responsePrediction.takenByGroupOffset[groupOffset];
+            nextStage.brPred[fetchLane].insn.btbBrType = responsePrediction.btbBrType[groupOffset];
+            nextStage.brPred[fetchLane].insn.btbHit = responsePrediction.btbHit[groupOffset];
+            nextStage.brPred[fetchLane].insn.btbHitWay = responsePrediction.btbHitWay[groupOffset];
+            nextStage.brPred[fetchLane].insn.phtPrevValue = responsePrediction.phtPrevValue[groupOffset];
+            nextStage.brPred[fetchLane].group.brLookup = responsePrediction.brLookup;
             // The fetched group updates the stack only when it advances, even after a stall.
-            nextStage.brPred[fetchLane].rasPtr = port.rasPtr;
+            nextStage.brPred[fetchLane].group.rasPtr = port.rasPtr;
             nextStage.insn[fetchLane] = validByFetchLane[fetchLane] ? port.icReadDataOut[fetchLane] : '0;
         end
         port.nextStage = nextStage;
@@ -256,7 +258,7 @@ module FetchStage(
     always_ff @(posedge port.clk) begin
         // Check the compact checkpoint against the history actually used to fetch this group.
         if (!port.rst && USE_GSHARE && (|nextStage.valid) && !regStallFromCtrl)
-            assert (BranchContextHistory(nextStage.brPred[0].brLookup.ctx) == regFetchRequestHistory)
+            assert (BranchContextHistory(nextStage.brPred[0].group.brLookup.ctx) == regFetchRequestHistory)
                 else $fatal(1, "Fetch checkpoint disagrees with the request history");
         if (beginStallFromCtrl)
             expectedHeldTarget <= predictedPC;

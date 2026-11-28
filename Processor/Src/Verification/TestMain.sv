@@ -125,12 +125,10 @@ parameter HOLD_PLUS_WAIT = HOLD + WAIT;
     integer entry;
 
     integer dumpFlush; // A flag used for avoiding to dump flush more than once.
-    integer count;
     string str;
 
     DataPath regData[ LREG_NUM ];
 
-    integer commitNumInLastCycle;
     longint numCommittedRISCV_Op;
     longint numCommittedMicroOp;
     longint elapsedCycles;
@@ -313,6 +311,29 @@ parameter HOLD_PLUS_WAIT = HOLD + WAIT;
             end
 
             @(posedge clk);
+`ifndef RSD_POST_SYNTHESIS_SIMULATION
+            // Sample the bundle retiring on this edge, before the active-list head advances.
+            // Its fetch-group PC and updated retirement map are available after the edge.
+`ifdef RSD_FUNCTIONAL_SIMULATION
+            if (enableDumpRegCSV)
+                registerFileCSV_Dumper.ProceedCycle();
+`endif
+            committedThisCycle = FALSE;
+            for (int i = 0; i < COMMIT_WIDTH; i++) begin
+                if (main.main.core.cmStage.commit[i]) begin
+                    committedThisCycle = TRUE;
+                    numCommittedMicroOp++;
+                    if (main.main.core.cmStage.alReadData[i].last)
+                        numCommittedRISCV_Op++;
+`ifdef RSD_FUNCTIONAL_SIMULATION
+                    if (enableDumpRegCSV) begin
+                        GetCommittedRegisterValue(i, regData);
+                        registerFileCSV_Dumper.Dump(main.main.core.cmStage.alReadData[i].pc, regData);
+                    end
+`endif
+                end
+            end
+`endif
             #HOLD_PLUS_WAIT;
 
 `ifdef RSD_FUNCTIONAL_SIMULATION
@@ -332,44 +353,19 @@ parameter HOLD_PLUS_WAIT = HOLD + WAIT;
                 kanataDumper.DumpCycle( debugRegister );
             end
 
-            // Dump values of logical register file to a CSV file.
-            `ifdef RSD_FUNCTIONAL_SIMULATION
-                `ifndef RSD_POST_SYNTHESIS_SIMULATION
-                    if ( enableDumpRegCSV ) begin
-                        registerFileCSV_Dumper.ProceedCycle();
-
-                        for ( int i = 0; i < COMMIT_WIDTH; i++ ) begin
-                            if ( main.main.core.cmStage.commit[i] ) begin
-                                GetCommittedRegisterValue( i, regData );
-                                registerFileCSV_Dumper.Dump( main.main.core.cmStage.alReadData[i].pc, regData );
-                            end
-                        end
-                    end
-                `endif
-            `endif
-            
             elapsedCycles++;
-            committedThisCycle = FALSE;
-            // Use the same commit signals as lastCommittedPC and the register
-            // dump. DebugRegister is delayed by one clock. Count an instruction
-            // when its last micro-op commits.
-            for ( int i = 0; i < COMMIT_WIDTH; i++ ) begin
 `ifdef RSD_POST_SYNTHESIS_SIMULATION
-                if ( debugRegister.cmReg[i].commit ) begin
+            committedThisCycle = FALSE;
+            for (int i = 0; i < COMMIT_WIDTH; i++) begin
+                if (debugRegister.cmReg[i].commit) begin
                     committedThisCycle = TRUE;
-                    numCommittedMicroOp += 1;
-                    if ( debugRegister.cmReg[i].opId.mid == 0 ) begin
-`else
-                if ( main.main.core.cmStage.commit[i] ) begin
-                    committedThisCycle = TRUE;
-                    numCommittedMicroOp += 1;
-                    if ( main.main.core.cmStage.alReadData[i].last ) begin
-`endif
-                        numCommittedRISCV_Op += 1;
-                    end
+                    numCommittedMicroOp++;
+                    if (debugRegister.cmReg[i].opId.mid == 0)
+                        numCommittedRISCV_Op++;
                 end
             end
-            
+`endif
+
             // Start monitoring at reset release, including the first fetch.
             noCommitCycles = committedThisCycle ? 0 : noCommitCycles + 1;
             if (noCommitCycles > maxNoCommitCycles)
@@ -437,15 +433,8 @@ parameter HOLD_PLUS_WAIT = HOLD + WAIT;
 
         `ifdef RSD_FUNCTIONAL_SIMULATION
             `ifndef RSD_POST_SYNTHESIS_SIMULATION
-                // Count the number of commit in the last cycle.
-                for ( count = 0; count < COMMIT_WIDTH; count++ ) begin
-                    if ( !main.main.core.cmStage.commit[count] )
-                        break;
-                end
-                commitNumInLastCycle = count;
-
-                // Dump Register File
-                GetCommittedRegisterValue( commitNumInLastCycle, regData );
+                // The retirement map already includes the retirement reported by the PC monitor.
+                GetCommittedRegisterValue(0, regData);
                 registerFileHexDumper = new;
                 registerFileHexDumper.Open( regOutFileName );
                 registerFileHexDumper.Dump( lastCommittedPC, regData );

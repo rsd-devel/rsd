@@ -116,8 +116,11 @@ module DispatchStage(
             intEntry[i].loadQueueRecoveryPtr = pipeReg[i].loadQueueRecoveryPtr;
             intEntry[i].storeQueueRecoveryPtr = pipeReg[i].storeQueueRecoveryPtr;
 
-            // PC
-            intEntry[i].pc = pipeReg[i].pc;
+            intEntry[i].fetchGroup = pipeReg[i].fetchGroup;
+`ifdef RSD_FUNCTIONAL_SIMULATION
+            intEntry[i].referencePC = pipeReg[i].referencePC;
+            intEntry[i].referenceGroupPred = pipeReg[i].referenceGroupPred;
+`endif
 
             intEntry[i].elp             = pipeReg[i].elp;
             intEntry[i].nextELP  = pipeReg[i].nextELP;
@@ -153,9 +156,6 @@ module DispatchStage(
 
             // ActiveListIndexPath
             complexEntry[i].activeListPtr = pipeReg[i].activeListPtr;
-
-            // PC
-            complexEntry[i].pc = pipeReg[i].pc;
 
             complexEntry[i].loadQueueRecoveryPtr = pipeReg[i].loadQueueRecoveryPtr;
             complexEntry[i].storeQueueRecoveryPtr = pipeReg[i].storeQueueRecoveryPtr;
@@ -220,8 +220,8 @@ module DispatchStage(
             memEntry[i].loadQueueRecoveryPtr = pipeReg[i].loadQueueRecoveryPtr;
             memEntry[i].storeQueueRecoveryPtr = pipeReg[i].storeQueueRecoveryPtr;
 
-            // PC
-            memEntry[i].pc = pipeReg[i].pc;
+            // Only the training index is needed if a younger load violates a store.
+            memEntry[i].mdtIndex = pipeReg[i].mdtIndex;
 
             memEntry[i].serialized = pipeReg[i].opInfo.serialized;
             memEntry[i].elp = pipeReg[i].elp;
@@ -248,8 +248,6 @@ module DispatchStage(
             fpEntry[i].loadQueueRecoveryPtr  = pipeReg[i].loadQueuePtr;
             fpEntry[i].storeQueueRecoveryPtr = pipeReg[i].storeQueuePtr;
 
-            // PC
-            fpEntry[i].pc = pipeReg[i].pc;
 `endif
  
             //

@@ -141,16 +141,16 @@ module TestDecodeStage;
         inputValid[1] = secondValid;
         insn[0] = first;
         insn[1] = second;
-        prediction[0].brLookup = GROUP_LOOKUP;
-        prediction[1].brLookup = GROUP_LOOKUP;
-        prediction[0].predTaken = predTaken;
-        prediction[0].takenAddr = takenAddr;
-        prediction[0].btbHit = btbHit;
-        prediction[0].btbBrType = predType;
-        prediction[0].usedRAS = predTaken && predType == BTB_RETURN;
-        prediction[0].rasPtr = STACK_TOP;
-        prediction[1].rasPtr = STACK_TOP;
-        prediction[0].btbHitWay = btbHit ? '1 : '0; // Exercise a hit in the upper way.
+        prediction[0].group.brLookup = GROUP_LOOKUP;
+        prediction[1].group.brLookup = GROUP_LOOKUP;
+        prediction[0].insn.predTaken = predTaken;
+        prediction[0].insn.takenAddr = takenAddr;
+        prediction[0].insn.btbHit = btbHit;
+        prediction[0].insn.btbBrType = predType;
+        prediction[0].insn.usedRAS = predTaken && predType == BTB_RETURN;
+        prediction[0].group.rasPtr = STACK_TOP;
+        prediction[1].group.rasPtr = STACK_TOP;
+        prediction[0].insn.btbHitWay = btbHit ? '1 : '0; // Exercise a hit in the upper way.
         Tick();
         ClearInput();
         #1;
@@ -332,25 +332,25 @@ module TestDecodeStage;
         Reset();
         LoadBundle(CALL, NOP, TRUE, FALSE, '0, TRUE, BTB_COND); // jal ra, +4
         Check(port.nextRedirect.valid && !port.nextStage[1].valid && port.nextRedirect.pc == START_PC + 4 &&
-              port.nextStage[0].bPred.predTaken && port.nextStage[0].bPred.takenAddr == START_PC + 4 &&
-              port.nextStage[0].bPred.takenAddrChangedAtDecode && port.nextStage[0].bPred.btbHitWay == '1,
+              port.nextStage[0].bPred.insn.predTaken && port.nextStage[0].bPred.insn.takenAddr == START_PC + 4 &&
+              port.nextStage[0].bPred.insn.takenAddrChangedAtDecode && port.nextStage[0].bPred.insn.btbHitWay == '1,
               "JAL direction correction supplies the target and retains the Fetch hit way");
         Check(port.nextRedirect.rasPush && port.nextRedirect.predCtx.rasPtr == STACK_TOP + RAS_IndexPath'(1) &&
               port.nextRedirect.rasReturnPC == START_PC + 4, "A missed direct call repairs the RAS");
-        Check(port.nextStage[0].bPred.brLookup == GROUP_LOOKUP &&
+        Check(port.nextStage[0].bPred.group.brLookup == GROUP_LOOKUP &&
               port.nextRedirect.predCtx.ctx == MakeBranchHistoryContext(
                   START_PC, USE_GSHARE ? AdvanceTakenHistory(PREDECESSOR_HISTORY, PREDECESSOR_PC) : '0, TRUE),
               "a missed call preserves its training context and starts its target from the call");
         LoadBundle(RET, NOP, TRUE, FALSE, '0, TRUE, BTB_COND);
-        Check(!port.nextRedirect.valid && !port.nextStage[0].bPred.predTaken,
+        Check(!port.nextRedirect.valid && !port.nextStage[0].bPred.insn.predTaken,
               "a return missed by Fetch remains unresolved until execution");
         LoadBundle(RET, NOP, FALSE, TRUE, START_PC + 12, TRUE, BTB_RETURN);
-        Check(!port.nextRedirect.valid && port.nextStage[0].bPred.takenAddr == START_PC + 12 &&
-              !port.nextStage[0].bPred.takenAddrChangedAtDecode,
+        Check(!port.nextRedirect.valid && port.nextStage[0].bPred.insn.takenAddr == START_PC + 12 &&
+              !port.nextStage[0].bPred.insn.takenAddrChangedAtDecode,
               "Decode forwards a return target selected by Fetch");
         LoadBundle(CALL, NOP, TRUE); // No BTB hit.
-        Check(port.nextRedirect.valid && !port.nextStage[0].bPred.btbHit && port.nextStage[0].bPred.takenAddrChangedAtDecode &&
-              port.nextStage[0].bPred.takenAddr == START_PC + 4, "Decode supplies the JAL target on a BTB miss");
+        Check(port.nextRedirect.valid && !port.nextStage[0].bPred.insn.btbHit && port.nextStage[0].bPred.insn.takenAddrChangedAtDecode &&
+              port.nextStage[0].bPred.insn.takenAddr == START_PC + 4, "Decode supplies the JAL target on a BTB miss");
 
         LoadBundle(CALL, NOP, FALSE, TRUE, START_PC + 4, TRUE, BTB_CALL);
         Check(!port.nextRedirect.valid && !port.nextRedirect.rasPush, "a correct Fetch call needs no Decode push");
@@ -359,15 +359,15 @@ module TestDecodeStage;
               port.nextRedirect.predCtx.rasPtr == STACK_TOP + RAS_IndexPath'(1),
               "correcting a call target retains the Fetch push");
         LoadBundle(CALL, NOP, FALSE, TRUE, START_PC + 4, TRUE, BTB_JUMP);
-        Check(port.nextRedirect.valid && port.nextRedirect.rasPush && !port.nextStage[0].bPred.takenAddrChangedAtDecode,
+        Check(port.nextRedirect.valid && port.nextRedirect.rasPush && !port.nextStage[0].bPred.insn.takenAddrChangedAtDecode,
               "a correct direct target still needs the missing push");
 
         LoadBundle(INDIRECT_CALL, NOP, TRUE);
         Check(port.nextRedirect.valid && port.nextRedirect.rasPush && port.nextRedirect.rasReturnPC == START_PC + 4 &&
               port.nextRedirect.pc == START_PC + 4 && !port.nextStage[1].valid &&
               port.nextRedirect.predCtx.rasPtr == STACK_TOP + RAS_IndexPath'(1) &&
-              !port.nextStage[0].bPred.predTaken && port.nextStage[0].bPred.takenAddr == '0 &&
-              !port.nextStage[0].bPred.takenAddrChangedAtDecode && port.nextStage[0].bPred.rasPtr == STACK_TOP,
+              !port.nextStage[0].bPred.insn.predTaken && port.nextStage[0].bPred.insn.takenAddr == '0 &&
+              !port.nextStage[0].bPred.insn.takenAddrChangedAtDecode && port.nextStage[0].bPred.group.rasPtr == STACK_TOP,
               "a missed indirect call pushes its link and leaves the target for Execute");
         if (FETCH_WIDTH > 1)
             Check(port.nextRedirect.predCtx.ctx == GROUP_LOOKUP.ctx,
@@ -389,8 +389,8 @@ module TestDecodeStage;
         LoadBundle(INDIRECT_CALL, NOP, FALSE, TRUE, START_PC + 12, TRUE, BTB_RETURN);
         Check(port.nextRedirect.valid && port.nextRedirect.rasPush && port.nextRedirect.pc == START_PC + 12 &&
               port.nextRedirect.predCtx.rasPtr == STACK_TOP + RAS_IndexPath'(1) &&
-              port.nextStage[0].bPred.usedRAS && port.nextStage[0].bPred.btbBrType == BTB_RETURN &&
-              !port.nextStage[0].bPred.takenAddrChangedAtDecode,
+              port.nextStage[0].bPred.insn.usedRAS && port.nextStage[0].bPred.insn.btbBrType == BTB_RETURN &&
+              !port.nextStage[0].bPred.insn.takenAddrChangedAtDecode,
               "an indirect call predicted as a return replaces the pop and retains its predicted target");
         LoadBundle(RET, NOP, FALSE, TRUE, START_PC + 12, TRUE, BTB_CALL);
         Check(port.nextRedirect.valid && !port.nextRedirect.rasPush && port.nextRedirect.pc == START_PC + 12 &&
@@ -420,15 +420,15 @@ module TestDecodeStage;
 
         Reset();
         LoadBundle(32'h00000863, NOP, TRUE, FALSE, '0, TRUE, BTB_COND); // beq x0, x0, +16
-        Check(!port.nextRedirect.valid && port.nextStage[1].valid && !port.nextStage[0].bPred.predTaken &&
-              !port.nextStage[0].bPred.takenAddrChangedAtDecode && port.nextStage[0].bPred.btbHitWay == '1,
+        Check(!port.nextRedirect.valid && port.nextStage[1].valid && !port.nextStage[0].bPred.insn.predTaken &&
+              !port.nextStage[0].bPred.insn.takenAddrChangedAtDecode && port.nextStage[0].bPred.insn.btbHitWay == '1,
               "untaken conditional prediction keeps its hit way for execution");
         LoadBundle(32'h00000863, NOP, FALSE, TRUE, START_PC + 8, TRUE, BTB_COND);
         Check(port.nextRedirect.valid && port.nextRedirect.pc == START_PC + 16 &&
-              port.nextStage[0].bPred.takenAddrChangedAtDecode && port.nextStage[0].bPred.takenAddr == START_PC + 16,
+              port.nextStage[0].bPred.insn.takenAddrChangedAtDecode && port.nextStage[0].bPred.insn.takenAddr == START_PC + 16,
               "taken conditional prediction with the wrong target redirects");
         LoadBundle(NOP, NOP, FALSE, TRUE, START_PC + 8, TRUE);
-        Check(port.nextRedirect.valid && port.nextRedirect.pc == START_PC + 4 && !port.nextStage[0].bPred.predTaken,
+        Check(port.nextRedirect.valid && port.nextRedirect.pc == START_PC + 4 && !port.nextStage[0].bPred.insn.predTaken,
               "non-branch predicted taken recovers to fall-through");
         Check(!port.nextRedirect.rasPush && port.nextRedirect.predCtx.rasPtr == STACK_TOP,
               "A false taken prediction restores the stack before the non-branch");
@@ -442,8 +442,8 @@ module TestDecodeStage;
             inputValid[0] = TRUE;
             pc[0] = START_PC + slot * INSN_BYTE_WIDTH;
             insn[0] = 32'h0ff0000f; // fence iorw, iorw
-            prediction[0].brLookup = GROUP_LOOKUP;
-            prediction[0].rasPtr = STACK_TOP;
+            prediction[0].group.brLookup = GROUP_LOOKUP;
+            prediction[0].group.rasPtr = STACK_TOP;
             Tick();
             ClearInput();
             #1;

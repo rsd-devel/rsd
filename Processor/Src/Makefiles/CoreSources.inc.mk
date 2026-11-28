@@ -118,6 +118,8 @@ CORE_MODULES = \
 	RenameLogic/RenameLogic.sv \
 	RenameLogic/RenameLogicIF.sv \
 	RenameLogic/ActiveListIF.sv \
+	RenameLogic/FetchGroupQueueIF.sv \
+	RenameLogic/FetchGroupQueue.sv \
 	RenameLogic/ActiveList.sv \
 	RenameLogic/RMT.sv \
 	RenameLogic/RetirementRMT.sv \

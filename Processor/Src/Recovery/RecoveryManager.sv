@@ -41,13 +41,12 @@ module RecoveryManager(
         // リカバリ要求
         // これらはステージの終わりのあたりで来ることが多いので，一旦レジスタに積んで
         // パイプライン化する
-        PC_Path refetchBasePC; // Resolved successor on branch recovery, faulting PC on an exception.
+        AddrPath resultAddr; // Resolved successor on a branch redirect, trap value on a fault.
         BranchRecoveryPath predCtx;
 
         // Related to CSR 
         // これらもパイプライン化のため
         ExecutionState excptCause;      // Trap vector or xRET return target
-        AddrPath excptCauseDataAddr;    // fault 発生時のデータアドレス
 
         // Match ELP to the selected recovery instruction, not the decode frontier.
         ELP_State_Type elp;
@@ -94,11 +93,10 @@ module RecoveryManager(
             regState.recoveryFromRwStage <= FALSE;
             regState.refetchType <= REFETCH_TYPE_THIS_PC;
 
-            regState.refetchBasePC <= '0;
+            regState.resultAddr <= '0;
             regState.predCtx <= '0;
 
             regState.excptCause <= EXEC_STATE_NOT_FINISHED;
-            regState.excptCauseDataAddr <= '0;
             regState.elp <= LP_NOT_EXPECTED;
             regState.nextELP <= LP_NOT_EXPECTED;
         end
@@ -129,16 +127,15 @@ module RecoveryManager(
         // Trap/fault origin
         // これらの要求は一旦レジスタに積む
         nextState.excptCause = port.recoveryCauseFromCommitStage;
-        nextState.excptCauseDataAddr = port.faultingDataAddr;
         nextState.elp = port.exceptionDetectedInCommitStage ? port.elp_FromCommitStage : port.elp_FromRwStage;
         nextState.nextELP = port.exceptionDetectedInCommitStage ? port.nextELP_FromCommitStage : port.nextELP_FromRwStage;
-        // Keep the refetch PC and predictor checkpoint from the same recovery request.
+        // Select the execution result and predictor checkpoint from the same recovery request.
         if (port.exceptionDetectedInCommitStage) begin
-            nextState.refetchBasePC = ToPC_FromAddr(port.recoveredPC_FromCommitStage);
+            nextState.resultAddr = port.resultAddrFromCommit;
             nextState.predCtx = port.recoveredPredCtx_FromCommitStage;
         end
         else begin
-            nextState.refetchBasePC = ToPC_FromAddr(port.recoveredPC_FromRwStage);
+            nextState.resultAddr = port.resultAddrFromRW;
             nextState.predCtx = port.recoveredPredCtx_FromRwStage;
         end
 
@@ -147,9 +144,9 @@ module RecoveryManager(
             REFETCH_TYPE_NEXT_PC_TO_CSR_TARGET, REFETCH_TYPE_THIS_PC_TO_CSR_TARGET
         };
         csrUnit.triggerExcpt = (regState.phase == PHASE_RECOVER_0) && refetchFromCSR;
-        csrUnit.excptCauseAddr = regState.refetchBasePC;
+        csrUnit.excptCauseAddr = port.fetchGroupPC;
         csrUnit.excptCause = regState.excptCause;
-        csrUnit.excptCauseDataAddr = regState.excptCauseDataAddr;
+        csrUnit.excptCauseDataAddr = regState.resultAddr;
         csrUnit.excptELP = regState.elp;
 
         refetchToThis = regState.refetchType inside {
@@ -171,11 +168,14 @@ module RecoveryManager(
             if (refetchFromCSR) begin
                 recoveredPC = ToPC_FromAddr(csrUnit.excptTargetAddr);
             end
+            else if (regState.refetchType == REFETCH_TYPE_BRANCH_TARGET) begin
+                recoveredPC = ToPC_FromAddr(regState.resultAddr);
+            end
             else if (regState.refetchType inside {REFETCH_TYPE_NEXT_PC, REFETCH_TYPE_STORE_NEXT_PC}) begin
-                recoveredPC = regState.refetchBasePC + INSN_BYTE_WIDTH;
+                recoveredPC = port.fetchGroupPC + INSN_BYTE_WIDTH;
             end
             else begin
-                recoveredPC = regState.refetchBasePC;
+                recoveredPC = port.fetchGroupPC;
             end
         end
         else begin

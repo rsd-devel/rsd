@@ -32,7 +32,7 @@ interface LoadStoreUnitIF( input logic clk, rst, rstStart );
     PhyAddrPath executedLoadAddr [ LOAD_ISSUE_WIDTH ];
     MemoryMapType executedLoadMemMapType [ LOAD_ISSUE_WIDTH ];
     DataPath executedLoadData [ LOAD_ISSUE_WIDTH ];
-    PC_Path executedLoadPC  [LOAD_ISSUE_WIDTH ];
+    MDT_IndexPath executedLoadMDT_Index [LOAD_ISSUE_WIDTH];
     VectorPath executedLoadVectorData [ LOAD_ISSUE_WIDTH ];
     MemAccessMode executedLoadMemAccessMode [ LOAD_ISSUE_WIDTH ];
     StoreQueueIndexPath executedStoreQueuePtrByLoad [ LOAD_ISSUE_WIDTH ];
@@ -128,7 +128,7 @@ interface LoadStoreUnitIF( input logic clk, rst, rstStart );
     // Memory dependent prediction
     logic conflict [ STORE_ISSUE_WIDTH ];
     logic memAccessOrderViolation [ STORE_ISSUE_WIDTH ];
-    PC_Path conflictLoadPC [ STORE_ISSUE_WIDTH ];
+    MDT_IndexPath conflictLoadMDT_Index [STORE_ISSUE_WIDTH];
     
     modport DCache(
     input
@@ -175,7 +175,7 @@ interface LoadStoreUnitIF( input logic clk, rst, rstStart );
         executedLoadQueuePtrByLoad,
         executedLoadQueuePtrByStore,
         executedLoadAddr,
-        executedLoadPC,
+        executedLoadMDT_Index,
         executedLoadRegValid,
         executedStoreAddr,
         executeStore,
@@ -187,7 +187,7 @@ interface LoadStoreUnitIF( input logic clk, rst, rstStart );
         allocatedLoadQueuePtr,
         loadQueueAllocatable,
         conflict,
-        conflictLoadPC
+        conflictLoadMDT_Index
     );
 
     modport StoreQueue(
@@ -319,7 +319,7 @@ interface LoadStoreUnitIF( input logic clk, rst, rstStart );
         executedLoadQueuePtrByStore,
         executedLoadAddr,
         executedLoadMemMapType,
-        executedLoadPC,
+        executedLoadMDT_Index,
         executedLoadRegValid,
         executeStore,
         executedStoreQueuePtrByLoad,
@@ -364,7 +364,7 @@ interface LoadStoreUnitIF( input logic clk, rst, rstStart );
     modport MemoryDependencyPredictor(
     input
         memAccessOrderViolation,
-        conflictLoadPC
+        conflictLoadMDT_Index
     );
 
 endinterface : LoadStoreUnitIF
