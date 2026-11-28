@@ -17,17 +17,17 @@ module RetirementRMT(RenameLogicIF.RetirementRMT port);
     //
     logic we [ COMMIT_WIDTH ];
     LRegNumPath writeLogRegNum[ COMMIT_WIDTH ];
-    logic [ RMT_ENTRY_BIT_SIZE-1:0 ] writePhyRegNum[ COMMIT_WIDTH ];
+    RMT_Entry writePhyRegNum[ COMMIT_WIDTH ];
 
     LRegNumPath rstWriteLogRegNum[ COMMIT_WIDTH ];
-    logic [ RMT_ENTRY_BIT_SIZE-1:0 ] rstWritePhyRegNum[ COMMIT_WIDTH ];
+    RMT_Entry rstWritePhyRegNum[ COMMIT_WIDTH ];
     
     LRegNumPath readLogRegNum[ RENAME_WIDTH ];
-    logic [ RMT_ENTRY_BIT_SIZE-1:0 ] readPhyRegNum[ RENAME_WIDTH ];
+    RMT_Entry readPhyRegNum[ RENAME_WIDTH ];
     
     DistributedMultiPortRAM #( 
         .ENTRY_NUM( RMT_ENTRY_NUM ),
-        .ENTRY_BIT_SIZE( RMT_ENTRY_BIT_SIZE ),
+        .ENTRY_BIT_SIZE( $bits(RMT_Entry) ),
         .READ_NUM( RENAME_WIDTH ),
         .WRITE_NUM( COMMIT_WIDTH )
     ) regRMT ( 
