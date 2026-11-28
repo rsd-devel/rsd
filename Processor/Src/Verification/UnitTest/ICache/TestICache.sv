@@ -14,7 +14,11 @@ module TestICache;
     localparam AddrPath ADDR_B = ADDR_A + SET_STRIDE - ICACHE_LINE_BYTE_NUM;
     localparam AddrPath ADDR_C = ADDR_A + SET_STRIDE;
     localparam AddrPath ADDR_D = ADDR_A + 2 * SET_STRIDE;
-    localparam ICacheLinePath LINE_A = 64'h01234567_89abcdef;
+    function automatic ICacheLineInsnPath MakeLineA();
+        for (int word = 0; word < ICACHE_LINE_INSN_NUM; word++)
+            MakeLineA[word] = 32'h89abcdef + word;
+    endfunction
+    localparam ICacheLinePath LINE_A = MakeLineA();
     localparam ICacheLinePath LINE_B = 64'hfedcba98_76543210;
     localparam ICacheLinePath LINE_C = 64'h11223344_55667788;
     localparam ICacheLinePath LINE_D = 64'h99aabbcc_ddeeff00;
@@ -132,8 +136,8 @@ module TestICache;
 
     initial begin
         // The replacement sequence below exercises the default two-way configuration.
-        assert (ICACHE_WAY_NUM == 2 && ICACHE_LINE_INSN_NUM == 2 && FETCH_WIDTH == 2)
-            else $fatal(1, "This test requires two ways, two instructions per line, and two fetch lanes");
+        assert (ICACHE_WAY_NUM == 2 && ICACHE_LINE_INSN_NUM >= 2)
+            else $fatal(1, "This test requires two ways and at least two instructions per line");
         fetchStageIF.icNextReadAddrIn = ADDR_A;
         fetchStageIF.icRE = FALSE;
         cacheSystemIF.icMemAccessReqAck = '0;
@@ -151,8 +155,9 @@ module TestICache;
         // A miss in the middle of a line must request the aligned line address.
         Read(ADDR_A + INSN_BYTE_WIDTH, FALSE);
         Fill(ADDR_A, LINE_A);
-        Read(ADDR_A, TRUE, LINE_A);
-        Read(ADDR_A + INSN_BYTE_WIDTH, TRUE, LINE_A);
+        for (int word = 0; word < ICACHE_LINE_INSN_NUM; word++) begin
+            Read(ADDR_A + word * INSN_BYTE_WIDTH, TRUE, LINE_A);
+        end
         // The first and last sets must retain their data independently.
         Read(ADDR_B, FALSE);
         Fill(ADDR_B, LINE_B);

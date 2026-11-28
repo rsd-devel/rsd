@@ -27,7 +27,7 @@ import MemoryMapTypes::*;
 localparam MEMORY_BYTE_SIZE = 1 << MEMORY_ADDR_BIT_SIZE;
 
 // Memory Entry Size
-localparam MEMORY_ENTRY_BIT_NUM = 64; // Bit width of each memory entry
+localparam MEMORY_ENTRY_BIT_NUM = $bits(ICacheLinePath); // One cache line per memory entry
 localparam MEMORY_ENTRY_BYTE_NUM = MEMORY_ENTRY_BIT_NUM / BYTE_WIDTH;
 localparam MEMORY_ADDR_MSB = MEMORY_ADDR_BIT_SIZE - 1;
 localparam MEMORY_ADDR_LSB = $clog2( MEMORY_ENTRY_BYTE_NUM );
