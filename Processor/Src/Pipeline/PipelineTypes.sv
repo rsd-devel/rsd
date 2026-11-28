@@ -151,13 +151,6 @@ typedef struct packed // DispatchStageRegPath
     PRegNumPath phyDstRegNum;
     PRegNumPath phyPrevDstRegNum;  // For releasing a register.
 
-    // Source pointer for a matrix scheduler.
-    IssueQueueIndexPath srcIssueQueuePtrRegA;
-    IssueQueueIndexPath srcIssueQueuePtrRegB;
-`ifdef RSD_MARCH_FP_PIPE
-    IssueQueueIndexPath srcIssueQueuePtrRegC;
-`endif
-
     IssueQueueIndexPath issueQueuePtr;
     ActiveListIndexPath activeListPtr;
     LoadQueueIndexPath loadQueuePtr;

@@ -83,6 +83,7 @@ UNIT_TESTS = \
 	Memory \
 	BranchPredictorQueue \
 	BranchRecovery \
+	ProducerCAM \
 	ICache \
 	DCache \
 	DecodeStage \

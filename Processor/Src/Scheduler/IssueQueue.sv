@@ -35,6 +35,7 @@ module IssueQueue (
 
     // 選択的フラッシュ検出
     ActiveListIndexPath alPtrReg [ ISSUE_QUEUE_ENTRY_NUM ];  //IssueQueueのActivlistPtrのフィールドを複製したレジスタ
+    IssueQueueOneHotPath flushedProducers;
     logic [ ISSUE_QUEUE_ENTRY_NUM-1:0 ] flush;   //フラッシュされるべきエントリの信号(例外命令AL中で後方にあるエントリ)
     logic [ ISSUE_QUEUE_ENTRY_NUM-1:0 ] prevFlushAtRecovery;  //フリーリストにフラッシュされたインデックスを返却するためのレジスタ
     logic issueQueueReturnIndex;    //フリーリストにインデックスを返却中かどうか
@@ -249,13 +250,14 @@ module IssueQueue (
     always_comb begin
         // Flush IQ Enry
         for ( int i = 0; i < ISSUE_QUEUE_ENTRY_NUM; i++ ) begin
-            flush[i] = SelectiveFlushDetector(
-                        recovery.toRecoveryPhase && recovery.notIssued[i],
+            flushedProducers[i] = SelectiveFlushDetector(
+                        recovery.toRecoveryPhase,
                         recovery.flushRangeHeadPtr,
                         recovery.flushRangeTailPtr,
                         recovery.flushAllInsns,
                         alPtrReg[i]
                         );
+            flush[i] = flushedProducers[i] && recovery.notIssued[i];
         end
         // Flush dispatched ops ( already allocate IQ Entry but not activate notIssued )
         for (int i = 0; i < DISPATCH_WIDTH; i++ ) begin
@@ -269,6 +271,9 @@ module IssueQueue (
                             );
             end
         end
+        // A selected producer can still be waiting to wake its consumers.
+        wakeupSelect.flushedProducers = recovery.toRecoveryPhase && !recovery.recoveryFromRwStage ?
+            '1 : flushedProducers;
         recovery.flushIQ_Entry = flush;
         recovery.issueQueueReturnIndex = issueQueueReturnIndex || freeListReset;
     end

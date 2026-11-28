@@ -17,17 +17,14 @@ interface WakeupSelectIF( input logic clk, rst, rstStart );
     logic write [ DISPATCH_WIDTH ];
     IssueQueueIndexPath writePtr [ DISPATCH_WIDTH ];
     SchedulerSrcTag writeSrcTag [ DISPATCH_WIDTH ];
-    SchedulerDstTag writeDstTag [ DISPATCH_WIDTH ];
+    SchedulerRegTag writeDstTag [ DISPATCH_WIDTH ];
 
-    // WakeupPipelineRegister -> DestinationRAM
+    // WakeupPipelineRegister -> WakeupLogic
     logic wakeup[ WAKEUP_WIDTH ];
     IssueQueueIndexPath wakeupPtr[ WAKEUP_WIDTH  ];
     IssueQueueOneHotPath wakeupVector[ WAKEUP_WIDTH  ];
 
-    // DestinationRAM -> WakeupLogic
-    // In matrix based implementation, wakeupDstTag is used only for dispatch and
-    // DestinationRAM is out of its critical path.
-    SchedulerDstTag wakeupDstTag [ WAKEUP_WIDTH ];
+    IssueQueueOneHotPath flushedProducers;
 
     // WakeupLogic -> SelectLogic
     IssueQueueOneHotPath opReady;
@@ -88,19 +85,6 @@ interface WakeupSelectIF( input logic clk, rst, rstStart );
         memDependencyPred
     );
 
-    modport DestinationRAM(
-    input
-        clk,
-        rst,
-        rstStart,
-        write,
-        writePtr,
-        writeDstTag,
-        wakeupPtr,
-    output
-        wakeupDstTag
-    );
-
     modport WakeupLogic(
     input
         clk,
@@ -112,7 +96,8 @@ interface WakeupSelectIF( input logic clk, rst, rstStart );
         writeSrcTag,
         writeDstTag,
         wakeup,
-        wakeupDstTag,
+        wakeupPtr,
+        flushedProducers,
         wakeupVector,
         notIssued,
         dispatchStore,
@@ -159,7 +144,9 @@ interface WakeupSelectIF( input logic clk, rst, rstStart );
     modport IssueQueue(
     input
         releaseEntry,
-        releasePtr
+        releasePtr,
+    output
+        flushedProducers
     );
 
 

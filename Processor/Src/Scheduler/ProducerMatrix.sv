@@ -13,8 +13,7 @@ module ProducerMatrix (
     input logic clk,
 
     input logic dispatch[ DISPATCH_WIDTH ],
-    input logic dispatchedSrcRegReady [ DISPATCH_WIDTH ][ ISSUE_QUEUE_SRC_REG_NUM ],
-    input IssueQueueIndexPath [ DISPATCH_WIDTH-1:0 ][ ISSUE_QUEUE_SRC_REG_NUM-1:0 ] dispatchedSrcRegPtr,
+    input IssueQueueOneHotPath registerDependencies[DISPATCH_WIDTH],
     input [ISSUE_QUEUE_ENTRY_NUM-1:0] dependStoreBitVector [DISPATCH_WIDTH], 
     input IssueQueueIndexPath dispatchPtr[ DISPATCH_WIDTH ],
 
@@ -40,7 +39,6 @@ module ProducerMatrix (
         matrix <= nextMatrix;
     end
 
-    IssueQueueOneHotPath [DISPATCH_WIDTH-1:0] dispatchVector;
     IssueQueueOneHotPath wakeupVector;
     always_comb begin
 
@@ -70,24 +68,8 @@ module ProducerMatrix (
 
         // Dispatch
         for (int i = 0; i < DISPATCH_WIDTH; i++) begin
-            dispatchVector[i] = '0;
-            for (int j = 0; j < ISSUE_QUEUE_SRC_REG_NUM; j++) begin
-                // dispatchedSrcRegReady are from a ready bit table and it includes validness information.
-                if (!dispatchedSrcRegReady[i][j]) begin
-                    dispatchVector[i][dispatchedSrcRegPtr[i][j]] = TRUE;
-                end
-            end
-
-            for (int j = 0; j < ISSUE_QUEUE_ENTRY_NUM; j++) begin 
-                if (dependStoreBitVector[i][j]) begin 
-                    dispatchVector[i][j] = TRUE; 
-                end 
-            end 
-        end
-
-        for (int i = 0; i < DISPATCH_WIDTH; i++) begin
             if (dispatch[i]) begin
-                nextMatrix[dispatchPtr[i]] = dispatchVector[i];
+                nextMatrix[dispatchPtr[i]] = registerDependencies[i] | dependStoreBitVector[i];
             end
         end
 

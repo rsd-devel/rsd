@@ -12,27 +12,7 @@ import SchedulerTypes::*;
 module WakeupLogic (
     WakeupSelectIF.WakeupLogic port
 );
-    // Source status of dispatched instructions.
-    logic dispatchedSrcRegValid  [ DISPATCH_WIDTH ][ ISSUE_QUEUE_SRC_REG_NUM ];
-
-    PRegNumPath  dispatchedSrcRegNum  [ DISPATCH_WIDTH ][ ISSUE_QUEUE_SRC_REG_NUM ];
-
-    // Destination status of dispatched instructions.
-    logic dispatchedDstRegValid  [ DISPATCH_WIDTH ];
-
-    PRegNumPath  dispatchedDstRegNum  [ DISPATCH_WIDTH ];
-
-    // Destination status of wokeup instructions.
-    logic wakeupDstRegValid  [ WAKEUP_WIDTH ];
-
-    PRegNumPath  wakeupDstRegNum  [ WAKEUP_WIDTH ];
-
-    // Source readiness from the ready bit table.
-    logic dispatchedSrcRegReady[ DISPATCH_WIDTH ][ ISSUE_QUEUE_SRC_REG_NUM ];
-
-    // Dependency matrix.
-    IssueQueueOneHotPath wakeupDstVector[ WAKEUP_WIDTH ];
-    IssueQueueIndexPath [ DISPATCH_WIDTH-1:0 ][ ISSUE_QUEUE_SRC_REG_NUM-1:0 ] dispatchedSrcRegPtr;
+    IssueQueueOneHotPath registerDependencies[DISPATCH_WIDTH];
     logic opMatrixReady[ ISSUE_QUEUE_ENTRY_NUM ];
 
     logic [ISSUE_QUEUE_ENTRY_NUM-1:0] dependStoreBitVector[DISPATCH_WIDTH];
@@ -45,47 +25,13 @@ module WakeupLogic (
 
     logic memDependencyPred[DISPATCH_WIDTH];
 
-    //
-    // Ready bit tables.
-    //
-    ReadyBitTable #(
-        .SRC_OP_NUM( ISSUE_QUEUE_SRC_REG_NUM ),
-        .REG_NUM_BIT_WIDTH( PREG_NUM_BIT_WIDTH ),
-        .ENTRY_NUM( PREG_NUM )
-    ) regReadyBitTbl (
-        .clk( port.clk ),
-        .rst( port.rst ),
-        .rstStart( port.rstStart ),
-        .wakeup( port.wakeup ),
-        .wakeupDstValid( wakeupDstRegValid ),
-        .wakeupDstRegNum( wakeupDstRegNum ),
-        .dispatch( port.write ),
-        .dispatchedDstValid( dispatchedDstRegValid ),
-        .dispatchedDstRegNum( dispatchedDstRegNum ),
-        .dispatchedSrcValid( dispatchedSrcRegValid ),
-        .dispatchedSrcRegNum( dispatchedSrcRegNum ),
-        .dispatchedSrcReady( dispatchedSrcRegReady  )
+    ProducerCAM producerCAM (
+        .clk(port.clk), .rst(port.rst),
+        .dispatch(port.write), .dispatchPtr(port.writePtr),
+        .srcTag(port.writeSrcTag), .dstTag(port.writeDstTag),
+        .wakeup(port.wakeup), .wakeupPtr(port.wakeupPtr),
+        .flushed(port.flushedProducers), .dependencies(registerDependencies)
     );
-
-    always_comb begin
-        // Dispatch
-        for ( int i = 0; i < DISPATCH_WIDTH; i++ ) begin
-            dispatchedDstRegValid[i]   = port.writeDstTag[i].regTag.valid;
-            dispatchedDstRegNum[i]     = port.writeDstTag[i].regTag.num;
-
-            for ( int j = 0; j < ISSUE_QUEUE_SRC_REG_NUM; j++ ) begin
-                dispatchedSrcRegNum[i][j] = port.writeSrcTag[i].regTag[j].num;
-                dispatchedSrcRegValid[i][j] = port.writeSrcTag[i].regTag[j].valid;
-            end
-        end
-
-        // Wake up
-        for ( int i = 0; i < WAKEUP_WIDTH; i++ ) begin
-            wakeupDstRegValid[i]   = port.wakeupDstTag[i].regTag.valid;
-            wakeupDstRegNum[i]     = port.wakeupDstTag[i].regTag.num;
-        end
-    end
-
 
     //
     // Wakeup Matrix.
@@ -95,11 +41,10 @@ module WakeupLogic (
     ProducerMatrix producerMatrix(
         .clk( port.clk ),
         .dispatch( port.write ),
-        .dispatchedSrcRegReady( dispatchedSrcRegReady ),
-        .dispatchedSrcRegPtr( dispatchedSrcRegPtr ),
+        .registerDependencies(registerDependencies),
         .dependStoreBitVector ( dependStoreBitVector ),
         .dispatchPtr( port.writePtr ),
-        .wakeupDstVector( wakeupDstVector ),
+        .wakeupDstVector( port.wakeupVector ),
         .opReady(opMatrixReady)
     );
 
@@ -119,19 +64,6 @@ module WakeupLogic (
         dispatchStore = port.dispatchStore;
         dispatchLoad = port.dispatchLoad;
         notIssued = port.notIssued;
-
-        // Wakeup
-        for (int w = 0; w < WAKEUP_WIDTH; w++) begin
-            wakeupDstVector[w] = port.wakeupVector[w];
-        end
-
-        // Dispatch
-        for ( int i = 0; i < DISPATCH_WIDTH; i++ ) begin
-
-            for ( int j = 0; j < ISSUE_QUEUE_SRC_REG_NUM; j++ ) begin
-                dispatchedSrcRegPtr[i][j] = port.writeSrcTag[i].regPtr[j].ptr;
-            end
-        end
 
         // Update store bit vector according to information about getting out from IQ.
         storeBitVector = storeBitVectorReg & notIssued;

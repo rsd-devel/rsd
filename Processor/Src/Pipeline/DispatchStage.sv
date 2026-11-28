@@ -266,12 +266,6 @@ module DispatchStage(
             schedulerEntry[i].opSrc = opSrc[i];
             schedulerEntry[i].opDst = opDst[i];
 
-            schedulerEntry[i].srcPtrRegA = pipeReg[i].srcIssueQueuePtrRegA;
-            schedulerEntry[i].srcPtrRegB = pipeReg[i].srcIssueQueuePtrRegB;
-`ifdef RSD_MARCH_FP_PIPE
-            schedulerEntry[i].srcPtrRegC = pipeReg[i].srcIssueQueuePtrRegC;
-`endif
-
             //
             // Output to scheduler
             //

@@ -115,11 +115,6 @@ module RenameLogic (
     PRegNumPath  rmtWriteReg_PhyRegNum[ COMMIT_WIDTH ];
     LRegNumPath  rmtWriteReg_LogRegNum[ COMMIT_WIDTH ];
 
-    // Write port for WAT
-    logic watWriteReg[ COMMIT_WIDTH ];
-    LRegNumPath watWriteLogRegNum[ COMMIT_WIDTH ];
-    IssueQueueIndexPath  watWriteIssueQueuePtr[ COMMIT_WIDTH ];
-
     LRegNumPath retRMT_ReadReg_LogRegNum[RENAME_WIDTH];
 
     always_comb begin
@@ -233,42 +228,10 @@ module RenameLogic (
             end
         end
 
-        // WAT
-        // Not support for recovering from RRMT
-        if (!inRecoveryRMT) begin
-            // Get dependent instruction's issue queue pointer
-            for (int i = 0; i < RENAME_WIDTH; i++) begin
-                watWriteReg[i] = port.watWriteRegFromPipeReg[i];
-                watWriteLogRegNum[i] = port.logDstReg[i];
-                watWriteIssueQueuePtr[i] = port.watWriteIssueQueuePtrFromPipeReg[i];
-            end
-
-            // This is recovery dedicated port so fixed at NEGATIVE
-            for (int i = RENAME_WIDTH; i < COMMIT_WIDTH; i++) begin
-                watWriteReg[i] = '0;
-                watWriteLogRegNum[i] = '0;
-                watWriteIssueQueuePtr[i] = '0;
-            end
-        end
-        else begin
-            // Recovery WAT from activelist
-            for (int i = 0; i < COMMIT_WIDTH; i++) begin
-                // Whether recovery WAT (whether this instruction would write register)
-                watWriteReg[i] =  ( i < activeList.popTailNum ) ? alReadData[i].writeReg : FALSE;
-                // Information for recovering WAT
-                watWriteLogRegNum[i] = alReadData[i].logDstRegNum;
-                watWriteIssueQueuePtr[i] = alReadData[i].prevDependIssueQueuePtr;
-            end
-        end
-
         // Output
         port.rmtWriteReg = rmtWriteReg;
         port.rmtWriteReg_PhyRegNum = rmtWriteReg_PhyRegNum;
         port.rmtWriteReg_LogRegNum = rmtWriteReg_LogRegNum;
-
-        port.watWriteReg = watWriteReg;
-        port.watWriteLogRegNum = watWriteLogRegNum;
-        port.watWriteIssueQueuePtr = watWriteIssueQueuePtr;
         port.retRMT_ReadReg_LogRegNum = retRMT_ReadReg_LogRegNum;
     end
 
