@@ -30,7 +30,7 @@ module IssueQueue (
     IssueQueueOneHotPath allocatedEntries;
     IssueQueueOneHotPath releasedEntries;
     logic freeListReset;
-    logic [ ISSUE_QUEUE_RESET_CYCLE_BIT_SIZE-1 : 0 ] freeListResetCycleCount;
+    logic nextFreeListReset;
 
     // 選択的フラッシュ検出
     ActiveListIndexPath alPtrReg [ ISSUE_QUEUE_ENTRY_NUM ];  //IssueQueueのActivlistPtrのフィールドを複製したレジスタ
@@ -89,6 +89,8 @@ module IssueQueue (
     end
 
     always_comb begin
+        // Commit recovery frees the entire bitmap in the cycle after recovery starts.
+        nextFreeListReset = !port.rst && recovery.toRecoveryPhase && !recovery.recoveryFromRwStage;
         if (port.rst || freeListReset) begin
             nextFreeEntries = '1;
         end
@@ -100,28 +102,7 @@ module IssueQueue (
 
     always_ff @(posedge port.clk) begin
         freeEntries <= nextFreeEntries;
-    end
-
-    // Reset(when recovery at commit occurs)
-    always_ff @( posedge port.clk ) begin
-        if ( port.rst ) begin
-            freeListReset <= FALSE;
-            freeListResetCycleCount <= 0;
-        end
-        else if ( recovery.toRecoveryPhase && !recovery.recoveryFromRwStage) begin
-            // Start of reset sequence
-            freeListReset <= TRUE;
-            freeListResetCycleCount <= 0;
-        end
-        else if ( freeListResetCycleCount == ISSUE_QUEUE_RESET_CYCLE - 1 ) begin
-            // End of reset sequence
-            freeListReset <= FALSE;
-            freeListResetCycleCount <= 0;
-        end
-        else begin
-            freeListReset <= freeListReset;
-            freeListResetCycleCount <= freeListResetCycleCount + 1;
-        end
+        freeListReset <= nextFreeListReset;
     end
 
 
