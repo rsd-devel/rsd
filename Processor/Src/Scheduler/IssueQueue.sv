@@ -36,10 +36,8 @@ module IssueQueue (
     ActiveListIndexPath alPtrReg [ ISSUE_QUEUE_ENTRY_NUM ];  //IssueQueueのActivlistPtrのフィールドを複製したレジスタ
     IssueQueueOneHotPath flushedProducers;
     logic [ ISSUE_QUEUE_ENTRY_NUM-1:0 ] flush;   //フラッシュされるべきエントリの信号(例外命令AL中で後方にあるエントリ)
-    logic [ ISSUE_QUEUE_ENTRY_NUM-1:0 ] prevFlushAtRecovery;  //フリーリストにフラッシュされたインデックスを返却するためのレジスタ
-    logic issueQueueReturnIndex;    //フリーリストにインデックスを返却中かどうか
-    logic [ ISSUE_QUEUE_RETURN_INDEX_CYCLE_BIT_SIZE-1:0 ] issueQueueReturnIndexCycleCount;
-    IssueQueueIndexPath returnIndexOffset;//フラッシュの判定をした後にIQのフリーリストへの返却用インデックス
+    IssueQueueOneHotPath flushedEntries;
+    logic returnFlushedEntries, nextReturnFlushedEntries;
 
     IssueQueueIndexPath writePtr[ DISPATCH_WIDTH ];
     IssueQueueIndexPath selectedPtr [ ISSUE_WIDTH ];
@@ -75,15 +73,10 @@ module IssueQueue (
     end
 
     always_comb begin
-        releasedEntries = '0;
+        releasedEntries = returnFlushedEntries ? flushedEntries : '0;
         for (int i = 0; i < ISSUE_WIDTH; i++) begin
             if (wakeupSelect.releaseEntry[i]) begin
                 releasedEntries[wakeupSelect.releasePtr[i]] = TRUE;
-            end
-        end
-        for (int i = 0; i < ISSUE_QUEUE_RETURN_INDEX_WIDTH; i++) begin
-            if (issueQueueReturnIndex && prevFlushAtRecovery[returnIndexOffset+i]) begin
-                releasedEntries[returnIndexOffset+i] = TRUE;
             end
         end
     end
@@ -270,43 +263,14 @@ module IssueQueue (
         wakeupSelect.flushedProducers = recovery.toRecoveryPhase && !recovery.recoveryFromRwStage ?
             '1 : flushedProducers;
         recovery.flushIQ_Entry = flush;
-        recovery.issueQueueReturnIndex = issueQueueReturnIndex || freeListReset;
+        nextReturnFlushedEntries = !port.rst && recovery.toRecoveryPhase && recovery.recoveryFromRwStage;
+        recovery.issueQueueReturnIndex = returnFlushedEntries || freeListReset;
     end
 
-    // Return index to FreeList
-    always_ff @( posedge port.clk ) begin
-        if ( port.rst ) begin
-            prevFlushAtRecovery <= 0;
-            issueQueueReturnIndex <= FALSE;
-            issueQueueReturnIndexCycleCount <= 0;
-        end
-        else if ( recovery.toRecoveryPhase && recovery.recoveryFromRwStage ) begin
-            // Start of reset sequence
-            prevFlushAtRecovery <= flush;
-            issueQueueReturnIndex <= TRUE;
-            issueQueueReturnIndexCycleCount <= 0;
-        end
-        else if ( issueQueueReturnIndexCycleCount == ISSUE_QUEUE_RETURN_INDEX_CYCLE - 1 ) begin
-            // End of reset sequence
-            issueQueueReturnIndex <= FALSE;
-            issueQueueReturnIndexCycleCount <= 0;
-        end
-        else begin
-            issueQueueReturnIndex <= issueQueueReturnIndex;
-            issueQueueReturnIndexCycleCount <= issueQueueReturnIndexCycleCount + 1;
-        end
-    end
-
-    always_ff @ (posedge port.clk) begin
-        if (port.rst || (recovery.toRecoveryPhase && recovery.recoveryFromRwStage)) begin
-            returnIndexOffset <= 0;
-        end
-        else if ( returnIndexOffset >= ISSUE_QUEUE_ENTRY_NUM - ISSUE_QUEUE_RETURN_INDEX_WIDTH ) begin
-            returnIndexOffset <= 0;
-        end
-        else begin
-            returnIndexOffset <= returnIndexOffset + ISSUE_QUEUE_RETURN_INDEX_WIDTH;
-        end
+    // Capture the mask before recovery clears the scheduler and Dispatch state.
+    always_ff @(posedge port.clk) begin
+        flushedEntries <= flush;
+        returnFlushedEntries <= nextReturnFlushedEntries;
     end
 
     //

@@ -39,15 +39,6 @@ localparam ISSUE_QUEUE_FP_LATENCY      = FP_EXEC_STAGE_DEPTH + 2;
 
 localparam WAKEUP_WIDTH = INT_ISSUE_WIDTH + COMPLEX_ISSUE_WIDTH + MEM_ISSUE_WIDTH + FP_ISSUE_WIDTH;
 
-// --- Issue queue flush count
-// - 例外発生時に、発行キューは例外命令より後方の命令が選択的にフラッシュされる。
-//   その際、フリーリストへのインデックスの返却は専用のポートを介して複数サイクルで行われる。
-localparam ISSUE_QUEUE_RETURN_INDEX_WIDTH = 2;
-localparam ISSUE_QUEUE_RETURN_INDEX_CYCLE
-    = (ISSUE_QUEUE_ENTRY_NUM-1) / ISSUE_QUEUE_RETURN_INDEX_WIDTH + 1; // 割り算して切り上げ
-localparam ISSUE_QUEUE_RETURN_INDEX_CYCLE_BIT_SIZE
-    = $clog2( ISSUE_QUEUE_RETURN_INDEX_CYCLE );
-
 
 // Information about the execution of an op.
 typedef enum logic [4:0] // ExecutionState
