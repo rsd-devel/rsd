@@ -46,8 +46,8 @@ module RAS(
         for (int i = 0; i < FETCH_WIDTH; i++) begin
             // A held I-cache response carries its original prediction until it advances.
             if (port.nextStage.valid[i] && port.nextStage.brPred[i].insn.predTaken) begin
-                pushRAS = port.nextStage.brPred[i].insn.btbBrType == BTB_CALL;
-                popRAS = port.nextStage.brPred[i].insn.btbBrType inside {BTB_RETURN, BTB_RETURN_OFFSET};
+                pushRAS = port.nextStage.brPred[i].btbBrType == BTB_CALL;
+                popRAS = port.nextStage.brPred[i].btbBrType inside {BTB_RETURN, BTB_RETURN_OFFSET};
                 returnPC = port.nextStage.pc + PC_Path'((i + 1) * INSN_BYTE_WIDTH);
             end
         end

@@ -121,7 +121,7 @@ typedef struct packed // RenameStageRegPath
     logic    valid;     // Valid flag. If this is 0, this op is treated as NOP.
     OpInfo   opInfo;    // Decoded micro op.
     PC_Path pc;
-    BranchPred bPred;
+    DecodedBranchPredPath bPred;
     ELP_State_Type elp;
     ELP_State_Type nextELP;
 } RenameStageRegPath;
@@ -141,7 +141,6 @@ typedef struct packed // DispatchStageRegPath
     BranchGroupPredPath referenceGroupPred;
 `endif
     FetchGroupRefPath fetchGroup;
-    BranchInsnPredPath brPred;
 
     // elp state
     ELP_State_Type elp;
@@ -202,7 +201,7 @@ typedef struct packed // IntegerExecutionStageRegPath
 
     // register read out
     PC_Path pc;
-    BranchGroupPredPath groupPred;
+    DecodedBranchPredPath bPred;
     PRegDataPath operandA;
     PRegDataPath operandB;
 

@@ -168,7 +168,7 @@ module TestBranchPredictorQueue;
         recovery.fetchRedirect.valid = FALSE;
         ctrl.ifStage.clear = FALSE;
         #1;
-        assert (port.nextStage.brPred[0].insn.usedRAS && fetch.fetchRequestPC === MemoryMapTypes::PC_Path'(32'h80000000))
+        assert (port.nextStage.brPred[0].insn.predTaken && fetch.fetchRequestPC === MemoryMapTypes::PC_Path'(32'h80000000))
             else $fatal(1, "A reset RAS entry must predict the base of the return's 256 KiB region");
 
         recovery.fetchRedirect.valid = TRUE;
@@ -179,7 +179,7 @@ module TestBranchPredictorQueue;
             else $fatal(1, "The call must fetch its target");
         @(posedge clk);
         #1;
-        assert (port.nextStage.valid[0] && port.nextStage.brPred[0].insn.usedRAS &&
+        assert (port.nextStage.valid[0] && port.nextStage.brPred[0].insn.predTaken &&
                 fetch.fetchRequestPC == callOp.brAddr + INSN_BYTE_WIDTH)
             else $fatal(1, "Back-to-back call and return must use the new stack top without a bubble");
         recovery.fetchRedirect.valid = TRUE;
@@ -194,7 +194,7 @@ module TestBranchPredictorQueue;
         recovery.fetchRedirect.valid = FALSE;
         ctrl.ifStage.clear = FALSE;
         #1;
-        assert (port.nextStage.brPred[0].group.rasPtr == RAS_IndexPath'(3) && port.nextStage.brPred[0].insn.usedRAS &&
+        assert (port.nextStage.brPred[0].group.rasPtr == RAS_IndexPath'(3) && port.nextStage.brPred[0].insn.predTaken &&
                 fetch.fetchRequestPC == MemoryMapTypes::PC_Path'(32'h8003fffc))
             else $fatal(1, "The repaired RAS entry must predict the last word in the return's region");
         recovery.fetchRedirect.rasPush = FALSE;
@@ -259,7 +259,7 @@ module TestBranchPredictorQueue;
         end
         for (int i = 0; i < 2 * RAS_ENTRY_NUM; i++) begin
             #1;
-            assert (port.nextStage.valid[0] && port.nextStage.brPred[0].insn.usedRAS &&
+            assert (port.nextStage.valid[0] && port.nextStage.brPred[0].insn.predTaken &&
                     fetch.fetchRequestPC == retOp.brAddr - (i % RAS_ENTRY_NUM) * CALL_STRIDE)
                 else $fatal(1, "Unexpected circular RAS target on return %0d", i + 1);
             @(posedge clk);
@@ -807,7 +807,7 @@ module TestBranchPredictorQueue;
         recovery.fetchRedirect.valid = FALSE;
         ctrl.ifStage.clear = FALSE;
         #1;
-        assert (port.nextStage.brPred[0].insn.predTaken && port.nextStage.brPred[0].insn.takenAddr == first.nextAddr &&
+        assert (port.nextStage.brPred[0].insn.predTaken && port.nextStage.brPred[0].takenAddr == first.nextAddr &&
                 fetch.fetchRequestPC == first.nextAddr &&
                 fetch.fetchRequestHistory == ExpectedTakenHistory(BranchContextHistory(port.nextStage.brPred[0].group.brLookup.ctx), first.brAddr))
             else $fatal(1, "Fetch did not select the first taken conditional branch");
@@ -831,7 +831,7 @@ module TestBranchPredictorQueue;
         ctrl.ifStage.clear = FALSE;
         #1;
         assert (port.nextStage.valid[0] && port.nextStage.brPred[0].insn.predTaken &&
-                port.nextStage.brPred[0].insn.takenAddr == last.nextAddr &&
+                port.nextStage.brPred[0].takenAddr == last.nextAddr &&
                 port.phtPrevValue[FETCH_WIDTH-1] == 0 && bimodalPort.phtPrevValue[FETCH_WIDTH-1] == 0 &&
                 fetch.fetchRequestPC == last.nextAddr &&
                 fetch.fetchRequestHistory == ExpectedTakenHistory(BranchContextHistory(port.nextStage.brPred[0].group.brLookup.ctx), last.brAddr))
@@ -890,7 +890,7 @@ module TestBranchPredictorQueue;
         DrainPHT();
         ReadGroup(first.brAddr);
         assert (!port.nextStage.brPred[0].insn.predTaken && port.nextStage.brPred[FETCH_WIDTH-1].insn.predTaken &&
-                port.nextStage.brPred[FETCH_WIDTH-1].insn.takenAddr == last.nextAddr)
+                port.nextStage.brPred[FETCH_WIDTH-1].takenAddr == last.nextAddr)
             else $fatal(1, "Fetch did not skip the not-taken conditional branch");
 
         // The taken jump discards the conditional hit after it, including its history update.
@@ -903,7 +903,7 @@ module TestBranchPredictorQueue;
         recovery.fetchRedirect.valid = FALSE;
         ctrl.ifStage.clear = FALSE;
         #1;
-        assert (port.nextStage.brPred[0].insn.predTaken && port.nextStage.brPred[0].insn.takenAddr == first.nextAddr &&
+        assert (port.nextStage.brPred[0].insn.predTaken && port.nextStage.brPred[0].takenAddr == first.nextAddr &&
                 fetch.fetchRequestPC == first.nextAddr &&
                 fetch.fetchRequestHistory == ExpectedTakenHistory(BranchContextHistory(port.nextStage.brPred[0].group.brLookup.ctx), first.brAddr))
             else $fatal(1, "A conditional hit after a taken jump updated the history");

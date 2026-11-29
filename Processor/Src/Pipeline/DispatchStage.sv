@@ -24,11 +24,7 @@ module DispatchStage(
     DebugIF.DispatchStage debug
 );
 
-    // パディングは IntOpSubInfo のみ行う．対応できない場合は ASSERT に引っかかる
-    `RSD_STATIC_ASSERT(
-        INT_SUB_INFO_BIT_WIDTH <= BR_SUB_INFO_BIT_WIDTH, 
-        "Invalid padding at IntOpSubInfo"
-    );
+    `RSD_STATIC_ASSERT(BR_SUB_INFO_PADDING_BIT_WIDTH > 0, "Invalid padding in BrOpSubInfo");
 
     // --- Pipeline registers
     DispatchStageRegPath pipeReg [ DISPATCH_WIDTH ];
@@ -130,11 +126,10 @@ module DispatchStage(
             intSubInfo[i].shiftIn       = opInfo[i].operand.intOp.shiftIn;
             intSubInfo[i].shiftType     = opInfo[i].operand.intOp.shiftType;
             intSubInfo[i].aluCode       = opInfo[i].operand.intOp.aluCode;
-            intSubInfo[i].padding = '0;
 
             brSubInfo[i].brType = opInfo[i].operand.brOp.brType;
             brSubInfo[i].brDisp = opInfo[i].operand.brOp.brDisp;
-            brSubInfo[i].bPred = pipeReg[i].brPred;
+            brSubInfo[i].padding = '0;
             brSubInfo[i].operandTypeA = opInfo[i].opTypeA;
             brSubInfo[i].operandTypeB = opInfo[i].opTypeB;
 

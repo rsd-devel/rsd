@@ -201,6 +201,7 @@ module RenameStage(
         serialize
     );
 
+    FetchGroupEntryPath fetchGroupEntry;
     logic isEnv[RENAME_WIDTH];
     always_comb begin
         //
@@ -292,8 +293,11 @@ module RenameStage(
         //
         // Decode packs this bundle from a single fetch group, starting in lane zero.
         fetchGroupQueue.allocate = update[0];
-        fetchGroupQueue.writeData.basePC = FetchGroupBasePath'(ToFetchGroupNumber(pipeReg[0].pc));
-        fetchGroupQueue.writeData.groupPred = pipeReg[0].bPred.group;
+        fetchGroupEntry.basePC = FetchGroupBasePath'(ToFetchGroupNumber(pipeReg[0].pc));
+        fetchGroupEntry.groupPred = pipeReg[0].bPred.group;
+        fetchGroupEntry.insnPred = '0;
+        fetchGroupEntry.takenAddr = '0;
+        fetchGroupEntry.btbEntryUnchanged = FALSE;
         for ( int i = 0; i < RENAME_WIDTH; i++ ) begin
             activeList.pushTail[i] = update[i];
 
@@ -307,6 +311,14 @@ module RenameStage(
             alEntry[i].fetchGroup.index = fetchGroupQueue.allocatedIndex;
             alEntry[i].fetchGroup.offset = ToFetchGroupOffset(pipeReg[i].pc);
             nextStage[i].fetchGroup = alEntry[i].fetchGroup;
+            // Decode packs uops into lanes. Index predictions by the original instruction offset.
+            if (valid[i]) begin
+                fetchGroupEntry.insnPred[alEntry[i].fetchGroup.offset] = pipeReg[i].bPred.insn;
+                if (pipeReg[i].bPred.insn.predTaken) begin
+                    fetchGroupEntry.takenAddr = pipeReg[i].bPred.takenAddr;
+                    fetchGroupEntry.btbEntryUnchanged = pipeReg[i].bPred.btbEntryUnchanged;
+                end
+            end
 
             alEntry[i].phyPrevDstRegNum = nextStage[i].phyPrevDstRegNum;
             alEntry[i].phyDstRegNum = nextStage[i].phyDstRegNum;
@@ -323,6 +335,7 @@ module RenameStage(
 
             nextStage[i].activeListPtr = activeList.pushedTailPtr[i];
         end
+        fetchGroupQueue.writeData = fetchGroupEntry;
         activeList.pushedTailData = alEntry;
 
         //
@@ -371,7 +384,6 @@ module RenameStage(
             nextStage[i].referencePC = pipeReg[i].pc;
             nextStage[i].referenceGroupPred = pipeReg[i].bPred.group;
 `endif
-            nextStage[i].brPred = pipeReg[i].bPred.insn;
             nextStage[i].opInfo = opInfo[i];
 
             // 以下のLSQのポインタはLSQのリカバリに用いる
@@ -398,13 +410,18 @@ module RenameStage(
     end
 
 `ifndef RSD_SYNTHESIS
-    for (genvar i = 1; i < RENAME_WIDTH; i++) begin : checkFetchGroup
+    for (genvar i = 0; i < RENAME_WIDTH; i++) begin : checkFetchGroup
         always_ff @(posedge port.clk) begin
-            if (!port.rst && update[i])
+            if (!port.rst && update[i]) begin
                 assert (update[0] &&
                     ToFetchGroupNumber(pipeReg[i].pc) == ToFetchGroupNumber(pipeReg[0].pc) &&
                     pipeReg[i].bPred.group == pipeReg[0].bPred.group)
                     else $fatal(1, "Rename lanes do not share a fetch group");
+                if (pipeReg[i].bPred.insn.predTaken)
+                    assert (pipeReg[i].bPred.takenAddr == fetchGroupEntry.takenAddr &&
+                        pipeReg[i].bPred.btbEntryUnchanged == fetchGroupEntry.btbEntryUnchanged)
+                        else $fatal(1, "Taken predictions in a fetch group disagree");
+            end
         end
     end
 `endif

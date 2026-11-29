@@ -27,7 +27,7 @@ output
     logic insnFlushed[DECODE_WIDTH],
     logic insnFlushTriggering[DECODE_WIDTH],
     logic flushTriggered,
-    BranchPred brPredOut[DECODE_WIDTH],
+    DecodedBranchPredPath brPredOut[DECODE_WIDTH],
     PC_Path recoveredPC, rasReturnPC,
     logic rasPush,
     BranchRecoveryPath recoveredPredCtx
@@ -60,7 +60,10 @@ output
             insnValidOut[i] = insnValidIn[i];
             insnFlushed[i] = FALSE;
             insnFlushTriggering[i] = FALSE;
-            brPredOut[i] = brPredIn[i];
+            brPredOut[i].insn = brPredIn[i].insn;
+            brPredOut[i].group = brPredIn[i].group;
+            brPredOut[i].takenAddr = brPredIn[i].takenAddr;
+            brPredOut[i].btbEntryUnchanged = brPredIn[i].insn.btbHit && brPredIn[i].btbBrType == brType[i];
             isfU[i] = isf[i];
         end
 
@@ -137,7 +140,7 @@ output
                 end
             end
             else if (brTargetType[i] == BTT_INDIRECT_JUMP && brPredIn[i].insn.predTaken) begin
-                decodedPC[i] = brPredIn[i].insn.takenAddr;
+                decodedPC[i] = brPredIn[i].takenAddr;
             end
             else begin
                 decodedPC[i] = pc[i] + INSN_BYTE_WIDTH;
@@ -148,25 +151,25 @@ output
             // A direction miss redirects even when the target equals the fall-through PC.
             if (addrCheckLane == i &&
                 (addrIncorrect || (addrCheck && brTargetType[i] == BTT_PC_RELATIVE &&
-                                   (!brPredIn[i].insn.predTaken || brPredIn[i].insn.takenAddr != decodedPC[i])))) begin
+                                   (!brPredIn[i].insn.predTaken || brPredIn[i].takenAddr != decodedPC[i])))) begin
                 flushTriggered = TRUE;
                 brPredOut[i].insn.predTaken = insnInfo[i].writePC;
                 if (insnInfo[i].writePC) begin
                     // Decode supplies the target on a redirect. Keep the Fetch hit way for training.
-                    brPredOut[i].insn.takenAddrChangedAtDecode = TRUE;
-                    brPredOut[i].insn.takenAddr = decodedPC[i];
+                    brPredOut[i].btbEntryUnchanged = FALSE;
+                    brPredOut[i].takenAddr = decodedPC[i];
                 end
                 break;
             end
         end
         recoveredPC = decodedPC[addrCheckLane];
         // Repair the selected instruction's stack operation even when its target was correct.
-        predPush = brPredIn[addrCheckLane].insn.predTaken && brPredIn[addrCheckLane].insn.btbBrType == BTB_CALL;
+        predPush = brPredIn[addrCheckLane].insn.predTaken && brPredIn[addrCheckLane].btbBrType == BTB_CALL;
         rasPush = addrCheck && brType[addrCheckLane] == BTB_CALL && !predPush;
         rasReturnPC = pc[addrCheckLane] + INSN_BYTE_WIDTH;
         rasMiss = addrCheck && (predPush != (brType[addrCheckLane] == BTB_CALL) ||
             (brPredIn[addrCheckLane].insn.predTaken &&
-             (brPredIn[addrCheckLane].insn.btbBrType inside {BTB_RETURN, BTB_RETURN_OFFSET}) !=
+             (brPredIn[addrCheckLane].btbBrType inside {BTB_RETURN, BTB_RETURN_OFFSET}) !=
              (brType[addrCheckLane] inside {BTB_RETURN, BTB_RETURN_OFFSET})));
         flushTriggered = flushTriggered || rasMiss;
 

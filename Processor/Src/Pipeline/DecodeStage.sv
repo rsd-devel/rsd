@@ -167,7 +167,7 @@ module DecodeStage(
     logic insnFlushed[DECODE_WIDTH];
     logic insnFlushTriggering[DECODE_WIDTH];
     logic flushTriggered;
-    BranchPred brPredOut[DECODE_WIDTH];
+    DecodedBranchPredPath brPredOut[DECODE_WIDTH];
     PC_Path recoveredPC, rasReturnPC;
     logic rasPush;
     BranchRecoveryPath recoveredPredCtx;

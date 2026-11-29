@@ -153,7 +153,7 @@ module IntegerExecutionStage(
             intOpInfo[i] = iqData[i].intOpInfo;
             intSubInfo[i] = intOpInfo[i].intSubInfo;
             brSubInfo[i] = intOpInfo[i].brSubInfo;
-            bPred[i] = brSubInfo[i].bPred;
+            bPred[i] = pipeReg[i].bPred.insn;
             pc[i] = ToAddrFromPC(pipeReg[i].pc);
             flush[i] = SelectiveFlushDetector(
                         recovery.toRecoveryPhase,
@@ -227,14 +227,14 @@ module IntegerExecutionStage(
             else begin
                 brResult[i].nextAddr = ToPC_FromAddr(pc[i] + INSN_BYTE_WIDTH);
             end
-            targetMatch[i] = bPred[i].takenAddr == brResult[i].nextAddr;
-            brResult[i].groupPred = pipeReg[i].groupPred;
+            targetMatch[i] = pipeReg[i].bPred.takenAddr == brResult[i].nextAddr;
+            brResult[i].groupPred = pipeReg[i].bPred.group;
             brResult[i].btbHit = bPred[i].btbHit;
             brResult[i].btbHitWay = bPred[i].btbHitWay;
             // A return predicted through the RAS leaves the BTB fallback target untouched.
-            // A type mismatch must retrain even when both targets happen to agree.
-            brResult[i].btbEntryCorrect = bPred[i].btbHit && (bPred[i].btbBrType == brSubInfo[i].brType) &&
-                (bPred[i].usedRAS || (bPred[i].predTaken && !bPred[i].takenAddrChangedAtDecode && targetMatch[i]));
+            // A return with an immediate offset still uses the BTB target.
+            brResult[i].btbEntryCorrect = bPred[i].predTaken && pipeReg[i].bPred.btbEntryUnchanged &&
+                (brSubInfo[i].brType == BTB_RETURN || targetMatch[i]);
             brResult[i].execTaken = brTaken[i];
             brResult[i].predTaken = bPred[i].predTaken;
             brResult[i].valid = isBranch[i] && pipeReg[i].valid && regValid[i];

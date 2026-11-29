@@ -32,7 +32,6 @@ module FetchStage(
         BranchLookupPath brLookup;
         logic [FETCH_WIDTH-1:0] btbHit;
         BTB_BranchType [FETCH_WIDTH-1:0] btbBrType;
-        logic usedRAS;
         BTB_WayIndexPath [FETCH_WIDTH-1:0] btbHitWay;
         PHT_EntryPath [FETCH_WIDTH-1:0] phtPrevValue;
     } FetchPrediction;
@@ -109,14 +108,12 @@ module FetchStage(
         predictedPC = ToFetchGroupBase(regPC) + FETCH_GROUP_BYTE_NUM;
         takenByGroupOffset = '0;
         predictedTakenPC = '0;
-        nextPredCtx.usedRAS = FALSE;
         for (int groupOffset = 0; groupOffset < FETCH_WIDTH; groupOffset++) begin
             if (validByGroupOffset[groupOffset] && port.btbHit[groupOffset]) begin
                 // A jump is taken regardless of the counter. Later offsets are off the predicted path.
                 if (port.readBrType[groupOffset] != BTB_COND || port.brPredTaken[groupOffset]) begin
                     // A return can select the current stack top in the same cycle as the BTB target.
-                    nextPredCtx.usedRAS = port.readBrType[groupOffset] == BTB_RETURN;
-                    predictedPC = nextPredCtx.usedRAS ? port.rasTopPC : port.btbOut[groupOffset];
+                    predictedPC = (port.readBrType[groupOffset] == BTB_RETURN) ? port.rasTopPC : port.btbOut[groupOffset];
                     predictedTakenPC = ToFetchGroupBase(pipeReg.pc) | PC_Path'(groupOffset << INSN_ADDR_BIT_WIDTH);
                     takenByGroupOffset[groupOffset] = TRUE;
                     break;
@@ -236,12 +233,9 @@ module FetchStage(
             BTB_OffsetPath groupOffset;
             groupOffset = BTB_OffsetPath'((fetchStartOffset + fetchLane) % FETCH_WIDTH);
             nextStage.brPred[fetchLane].insn.predTaken = responsePrediction.takenByGroupOffset[groupOffset];
-            nextStage.brPred[fetchLane].insn.takenAddr =
+            nextStage.brPred[fetchLane].takenAddr =
                 responsePrediction.takenByGroupOffset[groupOffset] ? responseTakenAddr : '0;
-            nextStage.brPred[fetchLane].insn.takenAddrChangedAtDecode = FALSE;
-            nextStage.brPred[fetchLane].insn.usedRAS =
-                responsePrediction.usedRAS && responsePrediction.takenByGroupOffset[groupOffset];
-            nextStage.brPred[fetchLane].insn.btbBrType = responsePrediction.btbBrType[groupOffset];
+            nextStage.brPred[fetchLane].btbBrType = responsePrediction.btbBrType[groupOffset];
             nextStage.brPred[fetchLane].insn.btbHit = responsePrediction.btbHit[groupOffset];
             nextStage.brPred[fetchLane].insn.btbHitWay = responsePrediction.btbHitWay[groupOffset];
             nextStage.brPred[fetchLane].insn.phtPrevValue = responsePrediction.phtPrevValue[groupOffset];

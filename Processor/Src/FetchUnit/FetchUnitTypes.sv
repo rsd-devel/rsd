@@ -196,6 +196,28 @@ typedef struct packed {
     RAS_IndexPath rasPtr;
 } BranchGroupPredPath;
 
+// Prediction and training information retained for each instruction offset.
+typedef struct packed {
+    logic btbHit;
+    BTB_WayIndexPath btbHitWay;
+    logic predTaken;
+    PHT_EntryPath phtPrevValue;
+} BranchInsnPredPath;
+
+typedef struct packed {
+    PC_Path takenAddr; // Selected target when predTaken is set.
+    BTB_BranchType btbBrType;
+    BranchInsnPredPath insn;
+    BranchGroupPredPath group;
+} BranchPred;
+
+typedef struct packed {
+    PC_Path takenAddr;
+    logic btbEntryUnchanged; // Decode confirmed the hit type and kept the Fetch target.
+    BranchInsnPredPath insn;
+    BranchGroupPredPath group;
+} DecodedBranchPredPath;
+
 // One queue entry describes all instructions accepted together by Rename.
 localparam FETCH_GROUP_QUEUE_SIZE = CONF_ACTIVE_LIST_ENTRY_NUM;
 typedef logic [$clog2(FETCH_GROUP_QUEUE_SIZE)-1:0] FetchGroupIndexPath;
@@ -207,7 +229,10 @@ typedef struct packed {
 
 typedef struct packed {
     FetchGroupBasePath basePC;
+    PC_Path takenAddr; // Only the predicted-taken instruction in this group uses the target.
+    logic btbEntryUnchanged; // Belongs to the same instruction as takenAddr.
     BranchGroupPredPath groupPred;
+    BranchInsnPredPath [FETCH_WIDTH-1:0] insnPred;
 } FetchGroupEntryPath;
 
 function automatic PC_Path FetchGroupPC(FetchGroupEntryPath entry, BTB_OffsetPath offset);
@@ -275,22 +300,5 @@ typedef struct packed // struct BranchResult
     PHT_EntryPath phtPrevValue;             // PHT's counter value
     BranchGroupPredPath groupPred;
 } BranchResult;
-
-// Prediction and training information specific to one instruction.
-typedef struct packed {
-    PC_Path takenAddr;              // Selected target when predTaken is set.
-    logic btbHit;
-    BTB_WayIndexPath btbHitWay;
-    BTB_BranchType btbBrType;       // Original BTB classification for training.
-    logic usedRAS;                  // Fetch selected the RAS target.
-    logic takenAddrChangedAtDecode; // Decode supplied the target on a redirect.
-    logic predTaken;
-    PHT_EntryPath phtPrevValue;
-} BranchInsnPredPath;
-
-typedef struct packed {
-    BranchInsnPredPath insn;
-    BranchGroupPredPath group;
-} BranchPred;
 
 endpackage : FetchUnitTypes

@@ -154,26 +154,6 @@ endfunction
 //
 
 //
-typedef struct packed // BrOpInfo
-{
-    // 論理レジスタを読むかどうか
-    OpOperandType operandTypeA;
-    OpOperandType operandTypeB;
-
-    BTB_BranchType brType;
-    BranchInsnPredPath bPred;
-    BranchDisplacement brDisp;        // 分岐ターゲット
-} BrOpSubInfo;
-
-// IntOpSubInfo と BrOpSubInfo のビット幅を合わせるための　padding の計算をする
-localparam INT_SUB_INFO_BIT_WIDTH = 
-    $bits(OpOperandType) * 2 + $bits(IntALU_Code) + $bits(ShiftOperandType) + $bits(ShifterPath);
-localparam BR_SUB_INFO_BIT_WIDTH = $bits(BrOpSubInfo);
-    
-localparam INT_SUB_INFO_PADDING_BIT_WIDTH = 
-    BR_SUB_INFO_BIT_WIDTH - INT_SUB_INFO_BIT_WIDTH;
-
-//
 typedef struct packed // IntOpInfo
 {
 
@@ -186,10 +166,22 @@ typedef struct packed // IntOpInfo
     // 即値
     ShiftOperandType shiftType;
     ShifterPath      shiftIn;
-
-    // BrOpSubInfo とビット幅を合わせるための padding
-    logic [INT_SUB_INFO_PADDING_BIT_WIDTH-1:0] padding;
 } IntOpSubInfo;
+
+// Keep the shared operand type fields at the same positions in the packed union.
+localparam BR_SUB_INFO_PADDING_BIT_WIDTH = $bits(IntOpSubInfo) -
+    (2 * $bits(OpOperandType) + $bits(BTB_BranchType) + $bits(BranchDisplacement));
+
+typedef struct packed // BrOpInfo
+{
+    // 論理レジスタを読むかどうか
+    OpOperandType operandTypeA;
+    OpOperandType operandTypeB;
+
+    BTB_BranchType brType;
+    BranchDisplacement brDisp;        // 分岐ターゲット
+    logic [BR_SUB_INFO_PADDING_BIT_WIDTH-1:0] padding;
+} BrOpSubInfo;
 
 typedef union packed    // IntOpInfo
 {

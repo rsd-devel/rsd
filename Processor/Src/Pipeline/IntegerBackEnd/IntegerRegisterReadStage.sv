@@ -106,6 +106,7 @@ module IntegerRegisterReadStage(
     logic stall, clear;
     logic flush[ INT_ISSUE_WIDTH ];
     IntIssueQueueEntry iqData[INT_ISSUE_WIDTH];
+    BranchInsnPredPath insnPred[INT_ISSUE_WIDTH];
     IntOpSubInfo intSubInfo[INT_ISSUE_WIDTH];
     OpSrc opSrc[INT_ISSUE_WIDTH];
     OpDst opDst[INT_ISSUE_WIDTH];
@@ -120,6 +121,7 @@ module IntegerRegisterReadStage(
             intSubInfo[i] = iqData[i].intOpInfo.intSubInfo;
             opSrc[i] = iqData[i].opSrc;
             opDst[i] = iqData[i].opDst;
+            insnPred[i] = fetchGroupQueue.intReadData[i].insnPred[iqData[i].fetchGroup.offset];
             pc[i] = FetchGroupPC(fetchGroupQueue.intReadData[i], iqData[i].fetchGroup.offset);
 
             //
@@ -187,7 +189,10 @@ module IntegerRegisterReadStage(
             // Issue queue data
             nextStage[i].intQueueData = pipeReg[i].intQueueData;
             nextStage[i].pc = pc[i];
-            nextStage[i].groupPred = fetchGroupQueue.intReadData[i].groupPred;
+            nextStage[i].bPred.group = fetchGroupQueue.intReadData[i].groupPred;
+            nextStage[i].bPred.insn = insnPred[i];
+            nextStage[i].bPred.takenAddr = insnPred[i].predTaken ? fetchGroupQueue.intReadData[i].takenAddr : '0;
+            nextStage[i].bPred.btbEntryUnchanged = fetchGroupQueue.intReadData[i].btbEntryUnchanged;
 
             // バイパス制御
             nextStage[i].bCtrl = bypass.intCtrlOut[i];
@@ -211,7 +216,7 @@ module IntegerRegisterReadStage(
             always_ff @(posedge port.clk) begin
                 if (nextStage[i].valid) begin
                     assert (nextStage[i].pc == iqData[i].referencePC &&
-                            nextStage[i].groupPred == iqData[i].referenceGroupPred)
+                            nextStage[i].bPred.group == iqData[i].referenceGroupPred)
                         else $error("Fetch group read does not match the issued instruction");
                 end
             end
