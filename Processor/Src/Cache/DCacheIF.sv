@@ -112,7 +112,7 @@ input
 
     logic isUncachable[MSHR_NUM];
 
-    VectorPath storedLineData;
+    DCacheLinePath storedLineData;
     logic [DCACHE_LINE_BYTE_NUM-1:0] storedLineByteWE;
 
     // Controller
