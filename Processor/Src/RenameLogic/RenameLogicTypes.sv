@@ -33,6 +33,7 @@ localparam RMT_REG_OPERAND_NUM = 3;
 `else
     localparam RMT_ENTRY_BIT_SIZE = PREG_NUM_BIT_WIDTH;
 `endif
+typedef logic [RMT_ENTRY_BIT_SIZE-1:0] RMT_Entry;
 
 //
 // --- Free list

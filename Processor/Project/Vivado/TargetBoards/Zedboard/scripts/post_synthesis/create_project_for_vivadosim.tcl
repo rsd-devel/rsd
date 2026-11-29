@@ -73,7 +73,7 @@
 #    "/home/matsuo/workspace/rsd/Processor/Src/Pipeline/DecodeStageIF.sv"
 #    "/home/matsuo/workspace/rsd/Processor/Src/Decoder/DecodedBranchResolver.sv"
 #    "/home/matsuo/workspace/rsd/Processor/Src/Decoder/Decoder.sv"
-#    "/home/matsuo/workspace/rsd/Processor/Src/Scheduler/DestinationRAM.sv"
+#    "/home/matsuo/workspace/rsd/Processor/Src/Scheduler/ProducerCAM.sv"
 #    "/home/matsuo/workspace/rsd/Processor/Src/Pipeline/DispatchStage.sv"
 #    "/home/matsuo/workspace/rsd/Processor/Src/Primitives/Divider.sv"
 #    "/home/matsuo/workspace/rsd/Processor/Src/ExecUnit/DividerUnit.sv"
@@ -125,7 +125,6 @@
 #    "/home/matsuo/workspace/rsd/Processor/Src/Scheduler/ProducerMatrix.sv"
 #    "/home/matsuo/workspace/rsd/Processor/Src/Primitives/Queue.sv"
 #    "/home/matsuo/workspace/rsd/Processor/Src/RenameLogic/RMT.sv"
-#    "/home/matsuo/workspace/rsd/Processor/Src/Scheduler/ReadyBitTable.sv"
 #    "/home/matsuo/workspace/rsd/Processor/Src/Recovery/RecoveryManager.sv"
 #    "/home/matsuo/workspace/rsd/Processor/Src/Recovery/RecoveryManagerIF.sv"
 #    "/home/matsuo/workspace/rsd/Processor/Src/RegisterFile/RegisterFile.sv"
@@ -383,8 +382,7 @@ set files [list \
  [file normalize "${origin_dir}/../../../../Src/Scheduler/IssueQueue.sv"] \
  [file normalize "${origin_dir}/../../../../Src/Scheduler/ReplayQueue.sv"] \
  [file normalize "${origin_dir}/../../../../Src/Scheduler/WakeupSelectIF.sv"] \
- [file normalize "${origin_dir}/../../../../Src/Scheduler/DestinationRAM.sv"] \
- [file normalize "${origin_dir}/../../../../Src/Scheduler/ReadyBitTable.sv"] \
+ [file normalize "${origin_dir}/../../../../Src/Scheduler/ProducerCAM.sv"] \
  [file normalize "${origin_dir}/../../../../Src/Scheduler/Scheduler.sv"] \
  [file normalize "${origin_dir}/../../../../Src/Scheduler/SelectLogic.sv"] \
  [file normalize "${origin_dir}/../../../../Src/Scheduler/WakeupLogic.sv"] \
@@ -1007,12 +1005,7 @@ set file [file normalize $file]
 set file_obj [get_files -of_objects [get_filesets sources_1] [list "*$file"]]
 set_property -name "file_type" -objects $file_obj -value "SystemVerilog"
 
-set file "$origin_dir/../../../../Src/Scheduler/DestinationRAM.sv"
-set file [file normalize $file]
-set file_obj [get_files -of_objects [get_filesets sources_1] [list "*$file"]]
-set_property -name "file_type" -objects $file_obj -value "SystemVerilog"
-
-set file "$origin_dir/../../../../Src/Scheduler/ReadyBitTable.sv"
+set file "$origin_dir/../../../../Src/Scheduler/ProducerCAM.sv"
 set file [file normalize $file]
 set file_obj [get_files -of_objects [get_filesets sources_1] [list "*$file"]]
 set_property -name "file_type" -objects $file_obj -value "SystemVerilog"

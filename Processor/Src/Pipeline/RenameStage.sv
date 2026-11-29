@@ -247,10 +247,6 @@ module RenameStage(
 `endif
 
             renameLogic.writeReg[i] = opInfo[i].writeReg;
-
-            // to WAT
-            renameLogic.watWriteRegFromPipeReg[i] = opInfo[i].writeReg && update[i];
-            renameLogic.watWriteIssueQueuePtrFromPipeReg[i] = scheduler.allocatedPtr[i];
         end
 
         // elp
@@ -273,17 +269,6 @@ module RenameStage(
             nextStage[i].phyPrevDstRegNum = renameLogic.phyPrevDstReg[i];
 
         end
-
-        // Source pointer for a matrix scheduler.
-        for ( int i = 0; i < RENAME_WIDTH; i++ ) begin
-            // Renamed physical register numbers.
-            nextStage[i].srcIssueQueuePtrRegA = renameLogic.srcIssueQueuePtrRegA[i];
-            nextStage[i].srcIssueQueuePtrRegB = renameLogic.srcIssueQueuePtrRegB[i];
-`ifdef RSD_MARCH_FP_PIPE
-            nextStage[i].srcIssueQueuePtrRegC = renameLogic.srcIssueQueuePtrRegC[i];
-`endif
-        end
-
 
         //
         // Active list allocation
@@ -308,7 +293,6 @@ module RenameStage(
             alEntry[i].isEnv = opInfo[i].operand.systemOp.isEnv;
             alEntry[i].undefined = opInfo[i].undefined || opInfo[i].unsupported;
             alEntry[i].last = opInfo[i].last;
-            alEntry[i].prevDependIssueQueuePtr = renameLogic.prevDependIssueQueuePtr[i];
 
             nextStage[i].activeListPtr = activeList.pushedTailPtr[i];
         end

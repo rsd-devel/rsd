@@ -237,33 +237,20 @@ module Scheduler(
 
         for ( int i = 0; i < DISPATCH_WIDTH; i++ ) begin
             // wakeupSelect.writeSrcTag
-            wakeupSelect.writeSrcTag[i].regTag[0].valid = port.writeSchedulerData[i].srcRegValidA;
-            wakeupSelect.writeSrcTag[i].regTag[1].valid = port.writeSchedulerData[i].srcRegValidB;
+            wakeupSelect.writeSrcTag[i][0].valid = port.writeSchedulerData[i].srcRegValidA;
+            wakeupSelect.writeSrcTag[i][1].valid = port.writeSchedulerData[i].srcRegValidB;
 `ifdef RSD_MARCH_FP_PIPE
-            wakeupSelect.writeSrcTag[i].regTag[2].valid = port.writeSchedulerData[i].srcRegValidC;
+            wakeupSelect.writeSrcTag[i][2].valid = port.writeSchedulerData[i].srcRegValidC;
 `endif
-            wakeupSelect.writeSrcTag[i].regTag[0].num = port.writeSchedulerData[i].opSrc.phySrcRegNumA;
-            wakeupSelect.writeSrcTag[i].regTag[1].num = port.writeSchedulerData[i].opSrc.phySrcRegNumB;
+            wakeupSelect.writeSrcTag[i][0].num = port.writeSchedulerData[i].opSrc.phySrcRegNumA;
+            wakeupSelect.writeSrcTag[i][1].num = port.writeSchedulerData[i].opSrc.phySrcRegNumB;
 `ifdef RSD_MARCH_FP_PIPE
-            wakeupSelect.writeSrcTag[i].regTag[2].num = port.writeSchedulerData[i].opSrc.phySrcRegNumC;
-`endif
-
-            // wakeupSelect.writeSrcTag
-            wakeupSelect.writeDstTag[i].regTag.valid = port.writeSchedulerData[i].opDst.writeReg;
-            wakeupSelect.writeDstTag[i].regTag.num = port.writeSchedulerData[i].opDst.phyDstRegNum;
-
-            // Source pointers to a matrix.
-            wakeupSelect.writeSrcTag[i].regPtr[0].valid = port.writeSchedulerData[i].srcRegValidA;
-            wakeupSelect.writeSrcTag[i].regPtr[1].valid = port.writeSchedulerData[i].srcRegValidB;
-`ifdef RSD_MARCH_FP_PIPE
-            wakeupSelect.writeSrcTag[i].regPtr[2].valid = port.writeSchedulerData[i].srcRegValidC;
+            wakeupSelect.writeSrcTag[i][2].num = port.writeSchedulerData[i].opSrc.phySrcRegNumC;
 `endif
 
-            wakeupSelect.writeSrcTag[i].regPtr[0].ptr = port.writeSchedulerData[i].srcPtrRegA;
-            wakeupSelect.writeSrcTag[i].regPtr[1].ptr = port.writeSchedulerData[i].srcPtrRegB;
-`ifdef RSD_MARCH_FP_PIPE
-            wakeupSelect.writeSrcTag[i].regPtr[2].ptr = port.writeSchedulerData[i].srcPtrRegC;
-`endif
+            // Destination tag
+            wakeupSelect.writeDstTag[i].valid = port.writeSchedulerData[i].opDst.writeReg;
+            wakeupSelect.writeDstTag[i].num = port.writeSchedulerData[i].opDst.phyDstRegNum;
 
         end
 

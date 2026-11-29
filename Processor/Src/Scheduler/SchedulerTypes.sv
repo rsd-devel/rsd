@@ -113,7 +113,6 @@ typedef struct packed // ActiveListEntry
     // and recovering a RMT.
     PRegNumPath  phyPrevDstRegNum;
 
-    IssueQueueIndexPath prevDependIssueQueuePtr;
     
 } ActiveListEntry;
 
@@ -369,51 +368,16 @@ typedef struct packed // SchedulerEntry
     OpSrc opSrc;
     OpDst opDst;
 
-    // Pointer to producers in an issue queue.
-    IssueQueueIndexPath srcPtrRegA;
-    IssueQueueIndexPath srcPtrRegB;
-`ifdef RSD_MARCH_FP_PIPE
-    IssueQueueIndexPath srcPtrRegC;
-`endif
 } SchedulerEntry;
 
 
-//
-// A register tag for the ready bit table.
-//
-
-// For a physical register.
-typedef struct packed // SchedulerRegTag
-{
+// Physical source and destination tags used by the dispatch-time producer search.
+typedef struct packed {
     PRegNumPath num;
     logic valid;
 } SchedulerRegTag;
 
-//
-// A pointer for a producer matrix.
-//
-
-// For a physical register.
-typedef struct packed // SchedulerRegPtr
-{
-    IssueQueueIndexPath ptr;
-    logic valid;
-} SchedulerRegPtr;
-
-//
-// For the destination operand of an op.
-//
-typedef struct packed // SchedulerDstTag
-{
-    SchedulerRegTag  regTag;
-} SchedulerDstTag;
-
-// For the source operands of an op.
-typedef struct packed // SchedulerSrcTag
-{
-    SchedulerRegTag  [ISSUE_QUEUE_SRC_REG_NUM-1:0] regTag;
-    SchedulerRegPtr  [ISSUE_QUEUE_SRC_REG_NUM-1:0] regPtr;
-} SchedulerSrcTag;
+typedef SchedulerRegTag [ISSUE_QUEUE_SRC_REG_NUM-1:0] SchedulerSrcTag;
 
 // Replay queue
 localparam REPLAY_QUEUE_ENTRY_NUM = CONF_REPLAY_QUEUE_ENTRY_NUM;
