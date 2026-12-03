@@ -144,6 +144,33 @@ module ActiveList(
         port.readData = readData;
     end
 
+`ifndef RSD_DISABLE_DEBUG_REGISTER
+    // An early branch redirect is consumed before Commit sees it. Keep both marks
+    // until the entry is reused, so retirement can select only surviving instructions.
+    ActiveListDebugRegister [ACTIVE_LIST_ENTRY_NUM-1:0] regDebugEntries;
+    always_ff @(posedge port.clk) begin
+        if (port.rst) begin
+            regDebugEntries <= '0;
+        end
+        else begin
+            for (int i = 0; i < INT_ISSUE_WIDTH; i++) begin
+                if (port.intWrite[i] && port.intWriteData[i].isBranch &&
+                    port.intWriteData[i].state == EXEC_STATE_REFETCH_NEXT)
+                    regDebugEntries[port.intWriteData[i].ptr].execPredMiss <= TRUE;
+            end
+            for (int i = 0; i < RENAME_WIDTH; i++) begin
+                if (pushTail[i]) begin
+                    regDebugEntries[pushedTailPtr[i]].decodePredMiss <= pushedTailData[i].decodePredMiss;
+                    regDebugEntries[pushedTailPtr[i]].execPredMiss <= FALSE;
+                end
+            end
+        end
+    end
+
+    always_comb begin
+        debug.activeList = regDebugEntries;
+    end
+`endif
 
     //
     // --- Execution result write

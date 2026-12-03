@@ -479,6 +479,7 @@ def PrintBenchmarkScore(benchmark, comparator, expectedIterations=None):
 def PrintBenchmarkSimulationStats(logPath):
     # IPC and prediction counters cover the whole run, including startup and UART.
     ipc = misses = 'unavailable'
+    retiredStats = []
     with open(logPath, errors='replace') as log:
         for line in log:
             label, _, value = line.removeprefix('# ').partition(':')
@@ -486,7 +487,10 @@ def PrintBenchmarkSimulationStats(logPath):
                 ipc = value.strip()
             elif label == 'Branch prediction misses':
                 misses = value.strip()
-    print('Full simulation: IPC %s, branch prediction misses %s' % (ipc, misses))
+            elif label in ('Retired prediction misses', 'Retired prediction MPKI'):
+                retiredStats.append('%s: %s' % (label, value.strip()))
+    print('Full simulation: IPC %s, branch prediction misses %s' % (ipc, misses),
+          *retiredStats, sep='\n')
 
 
 # テストに失敗して結果が出なかった時に、

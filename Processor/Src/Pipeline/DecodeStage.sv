@@ -450,6 +450,9 @@ module DecodeStage(
             nextStage[i].nextELP = microOps[ mopPickedIndex[i] ].nextELP;
 
 `ifndef RSD_DISABLE_DEBUG_REGISTER
+            // The last uop can leave Decode before its group's redirect is accepted.
+            nextStage[i].decodePredMiss = nextStage[i].opInfo.last && insnFlushTriggering[orgPickedInsnLane] &&
+                                          !insnInfo[orgPickedInsnLane].isSerialized;
             nextStage[i].opId.sid = pipeReg[orgPickedInsnLane].sid;
             nextStage[i].opId.mid = nextStage[i].opInfo.mid;
 `endif

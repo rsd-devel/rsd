@@ -49,6 +49,8 @@ if name != 'xelab':
     print(prefix + 'IPC (RISC-V instruction): 0.750000')
     if not os.environ.get('FAKE_NO_PREDICTION_STATS'):
         print(prefix + 'Branch prediction misses: 18 (6 decode, 12 backend, 3.0000 MPKI)')
+        print(prefix + 'Retired prediction misses: 12 (3 decode, 9 backend, 2.0000 MPKI)')
+        print(prefix + 'Retired prediction MPKI: 0.5000 decode, 1.5000 backend, 2.0000 total')
     if reason != 'missing':
         print(prefix + 'Simulation result: ' + reason, flush=True)
         if os.environ.get('FAKE_DUPLICATE_RESULT'):
@@ -174,12 +176,16 @@ class RunTestProcessTests(unittest.TestCase):
                     self.assertIn(expected, result.stdout)
                     self.assertIn('100 iterations, 200000 cycles', result.stdout)
                     self.assertIn('Full simulation: IPC 0.750000, branch prediction misses '
-                                  '18 (6 decode, 12 backend, 3.0000 MPKI)', result.stdout)
+                                  '18 (6 decode, 12 backend, 3.0000 MPKI)\n'
+                                  'Retired prediction misses: 12 (3 decode, 9 backend, 2.0000 MPKI)\n'
+                                  'Retired prediction MPKI: 0.5000 decode, 1.5000 backend, 2.0000 total',
+                                  result.stdout)
 
         self.env['FAKE_NO_PREDICTION_STATS'] = '1'
         result = self.run_runner('verilator', '--benchmark=coremark', '-o')
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn('Full simulation: IPC 0.750000, branch prediction misses unavailable', result.stdout)
+        self.assertNotIn('Retired prediction', result.stdout)
 
     def test_benchmark_rejects_invalid_measurements(self):
         record = b'RSD benchmark: iterations=1 cycles=0x00000001\n'

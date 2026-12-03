@@ -303,6 +303,7 @@ module RenameStage(
 
             `ifndef RSD_DISABLE_DEBUG_REGISTER
                 alEntry[i].opId = pipeReg[i].opId;
+                alEntry[i].decodePredMiss = pipeReg[i].decodePredMiss;
             `endif
 
 `ifdef RSD_FUNCTIONAL_SIMULATION

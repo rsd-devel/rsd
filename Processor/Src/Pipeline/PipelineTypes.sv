@@ -116,6 +116,7 @@ typedef struct packed // RenameStageRegPath
 {
 `ifndef RSD_DISABLE_DEBUG_REGISTER
     OpId      opId;
+    logic decodePredMiss;
 `endif
 
     logic    valid;     // Valid flag. If this is 0, this op is treated as NOP.

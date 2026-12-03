@@ -331,6 +331,9 @@ module CommitStage(
         commitLoadNum = 0;
         commitStoreNum = 0;
         for (int i = 0; i < COMMIT_WIDTH; i++) begin
+`ifndef RSD_DISABLE_DEBUG_REGISTER
+            debug.cmReg[i].retiredInsn = FALSE;
+`endif
             if (commit[i]) begin
                 commitNum++;
                 lastCommitRef = alReadData[i].fetchGroup;
@@ -339,6 +342,9 @@ module CommitStage(
                     EXEC_STATE_TRAP_ECALL, EXEC_STATE_TRAP_EBREAK
                 })) begin
                     retireNum++;
+`ifndef RSD_DISABLE_DEBUG_REGISTER
+                    debug.cmReg[i].retiredInsn = TRUE;
+`endif
                 end
                 if (alReadData[i].isLoad || alReadData[i].isZaamo)
                     commitLoadNum++;

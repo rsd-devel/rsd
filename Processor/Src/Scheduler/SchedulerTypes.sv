@@ -90,6 +90,7 @@ typedef struct packed // ActiveListEntry
 {
     `ifndef RSD_DISABLE_DEBUG_REGISTER // Debug info
         OpId      opId;
+        logic decodePredMiss;
     `endif
 
     FetchGroupRefPath fetchGroup;

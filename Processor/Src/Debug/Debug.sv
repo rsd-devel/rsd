@@ -83,6 +83,7 @@ module Debug (
         next.toRecoveryPhase = port.toRecoveryPhase;
         next.activeListHeadPtr = port.activeListHeadPtr;
         next.activeListCount = port.activeListCount;
+        next.activeList = port.activeList;
         
         // PipelineControl
         next.ifStagePipeCtrl = port.ifStagePipeCtrl;

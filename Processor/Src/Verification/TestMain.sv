@@ -131,6 +131,12 @@ parameter HOLD_PLUS_WAIT = HOLD + WAIT;
 
     longint numCommittedRISCV_Op;
     longint numCommittedMicroOp;
+`ifndef RSD_DISABLE_DEBUG_REGISTER
+    longint retiredInstructions = 0;
+    longint retiredDecodeMisses = 0;
+    longint retiredBackendMisses = 0;
+    longint retiredPredictionMisses = 0;
+`endif
     longint elapsedCycles;
     longint noCommitCycles;
     longint maxNoCommitCycles;
@@ -353,6 +359,20 @@ parameter HOLD_PLUS_WAIT = HOLD + WAIT;
                 kanataDumper.DumpCycle( debugRegister );
             end
 
+`ifndef RSD_DISABLE_DEBUG_REGISTER
+            // Read the head and entries from the snapshot of the same retirement edge.
+            for (int i = 0; i < COMMIT_WIDTH; i++) begin
+                if (debugRegister.cmReg[i].retiredInsn) begin
+                    ActiveListDebugRegister entry;
+                    entry = debugRegister.activeList[(int'(debugRegister.activeListHeadPtr) + i) % ACTIVE_LIST_ENTRY_NUM];
+                    retiredInstructions++;
+                    if (entry.decodePredMiss) retiredDecodeMisses++;
+                    if (entry.execPredMiss) retiredBackendMisses++;
+                    if (entry.decodePredMiss || entry.execPredMiss) retiredPredictionMisses++;
+                end
+            end
+`endif
+
             elapsedCycles++;
 `ifdef RSD_POST_SYNTHESIS_SIMULATION
             committedThisCycle = FALSE;
@@ -419,6 +439,18 @@ parameter HOLD_PLUS_WAIT = HOLD + WAIT;
 `endif
 `endif
 
+`ifndef RSD_DISABLE_DEBUG_REGISTER
+        if (retiredInstructions > 0) begin
+            real mpkiScale;
+            mpkiScale = 1000.0 / retiredInstructions;
+            $display("Retired prediction misses: %0d (%0d decode, %0d backend, %.4f MPKI)",
+                     retiredPredictionMisses, retiredDecodeMisses, retiredBackendMisses,
+                     retiredPredictionMisses * mpkiScale);
+            $display("Retired prediction MPKI: %.4f decode, %.4f backend, %.4f total",
+                     retiredDecodeMisses * mpkiScale, retiredBackendMisses * mpkiScale,
+                     retiredPredictionMisses * mpkiScale);
+        end
+`endif
         $display( "Num of committed RISC-V-ops: %d", numCommittedRISCV_Op );
         $display( "Num of committed micro-ops: %d", numCommittedMicroOp );
         if ( elapsedCycles != 0 ) begin
