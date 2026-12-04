@@ -118,9 +118,17 @@ localparam PHT_ENTRY_NUM = CONF_PHT_ENTRY_NUM;
 localparam PHT_ENTRY_NUM_BIT_WIDTH = $clog2(PHT_ENTRY_NUM);
 typedef logic [PHT_ENTRY_NUM_BIT_WIDTH-1:0] PHT_IndexPath;
 
-localparam PHT_ENTRY_WIDTH = 2;
-localparam PHT_ENTRY_MAX = (1 << PHT_ENTRY_WIDTH) - 1;
-typedef logic [PHT_ENTRY_WIDTH-1:0] PHT_EntryPath;
+typedef struct packed {
+    logic pred;       // Predicted direction: 1 for taken.
+    logic hysteresis; // A strong prediction (1) survives one contrary outcome.
+} PHT_EntryPath;
+
+localparam PHT_EntryPath PHT_WEAK_TAKEN = '{pred: TRUE, hysteresis: FALSE};
+localparam PHT_EntryPath PHT_STRONG_NOT_TAKEN = '{pred: FALSE, hysteresis: TRUE};
+
+function automatic PHT_EntryPath UpdatePHT_Entry(PHT_EntryPath entry, logic taken);
+    return '{pred: entry.hysteresis ? entry.pred : taken, hysteresis: entry.pred == taken};
+endfunction
 
 
 localparam PHT_QUEUE_SIZE = 4;
@@ -297,7 +305,7 @@ typedef struct packed // struct BranchResult
     logic btbEntryCorrect;  // The hit entry needs no type or target update.
     logic valid;        // Whether this result is valid or not.
 
-    PHT_EntryPath phtPrevValue;             // PHT's counter value
+    PHT_EntryPath phtPrevValue;             // PHT state at prediction time
     BranchGroupPredPath groupPred;
 } BranchResult;
 
