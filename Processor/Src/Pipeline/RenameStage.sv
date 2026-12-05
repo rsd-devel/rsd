@@ -293,11 +293,11 @@ module RenameStage(
         //
         // Decode packs this bundle from a single fetch group, starting in lane zero.
         fetchGroupQueue.allocate = update[0];
-        fetchGroupEntry.basePC = FetchGroupBasePath'(ToFetchGroupNumber(pipeReg[0].pc));
-        fetchGroupEntry.groupPred = pipeReg[0].bPred.group;
-        fetchGroupEntry.insnPred = '0;
+        fetchGroupEntry.firstPC = pipeReg[0].pc;
+        fetchGroupEntry.metadata.groupPred = pipeReg[0].bPred.group;
+        fetchGroupEntry.metadata.insnPred = '0;
         fetchGroupEntry.takenAddr = '0;
-        fetchGroupEntry.btbNeedsUpdate = FALSE;
+        fetchGroupEntry.metadata.btbNeedsUpdate = FALSE;
         for ( int i = 0; i < RENAME_WIDTH; i++ ) begin
             activeList.pushTail[i] = update[i];
 
@@ -314,10 +314,10 @@ module RenameStage(
             nextStage[i].fetchGroup = alEntry[i].fetchGroup;
             // Decode packs uops into lanes. Index predictions by the original instruction offset.
             if (valid[i]) begin
-                fetchGroupEntry.insnPred[alEntry[i].fetchGroup.offset] = pipeReg[i].bPred.insn;
+                fetchGroupEntry.metadata.insnPred[alEntry[i].fetchGroup.offset] = pipeReg[i].bPred.insn;
                 if (pipeReg[i].bPred.insn.predTaken) begin
                     fetchGroupEntry.takenAddr = pipeReg[i].bPred.takenAddr;
-                    fetchGroupEntry.btbNeedsUpdate = pipeReg[i].bPred.btbNeedsUpdate;
+                    fetchGroupEntry.metadata.btbNeedsUpdate = pipeReg[i].bPred.btbNeedsUpdate;
                 end
             end
 
@@ -420,7 +420,7 @@ module RenameStage(
                     else $fatal(1, "Rename lanes do not share a fetch group");
                 if (pipeReg[i].bPred.insn.predTaken)
                     assert (pipeReg[i].bPred.takenAddr == fetchGroupEntry.takenAddr &&
-                        pipeReg[i].bPred.btbNeedsUpdate == fetchGroupEntry.btbNeedsUpdate)
+                        pipeReg[i].bPred.btbNeedsUpdate == fetchGroupEntry.metadata.btbNeedsUpdate)
                         else $fatal(1, "Taken predictions in a fetch group disagree");
             end
         end

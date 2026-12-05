@@ -61,7 +61,7 @@ module TestBranchRecovery;
             al.pushedTailData[0] = '0;
             pc = i == 0 ? PC0 : PC1;
             groups.writeData = '0;
-            groups.writeData.basePC = FetchGroupBasePath'(ToFetchGroupNumber(pc));
+            groups.writeData.firstPC = pc;
             al.pushedTailData[0].fetchGroup.index = groups.allocatedIndex;
             al.pushedTailData[0].fetchGroup.offset = ToFetchGroupOffset(pc);
 `ifdef RSD_FUNCTIONAL_SIMULATION
@@ -72,6 +72,37 @@ module TestBranchRecovery;
             Tick();
         end
         al.pushTail[0] = FALSE;
+        groups.allocate = FALSE;
+    endtask
+
+    // Successive Rename bundles may start partway through different fetch groups.
+    function automatic PC_Path GroupPC(input int group);
+        return PC0 + PC_Path'(group * 'h104);
+    endfunction
+
+    task automatic CheckAdjacentGroups();
+        rst = TRUE;
+        Tick();
+        rst = FALSE;
+        groups.allocate = TRUE;
+        groups.writeData = '0;
+        for (int group = 0; group < FETCH_GROUP_QUEUE_SIZE + 2; group++) begin
+            groups.writeData.firstPC = GroupPC(group);
+            groups.writeData.takenAddr = GroupPC(group + 1);
+            groups.writeData.metadata = FetchGroupMetadataPath'(group);
+            // Lane 0 reads the newest row while its successor is written.
+            // Lane 1 reads the preceding pair from RAM, including the last-to-first wrap.
+            foreach (groups.intReadIndex[i])
+                groups.intReadIndex[i] = FetchGroupIndexPath'(group - 1 - i);
+            Tick();
+            foreach (groups.intReadData[i]) begin
+                if (group > i)
+                    assert (groups.intReadData[i].firstPC == GroupPC(group - 1 - i) &&
+                            groups.intReadData[i].takenAddr == GroupPC(group - i) &&
+                            groups.intReadData[i].metadata == FetchGroupMetadataPath'(group - 1 - i))
+                        else $fatal(1, "Incorrect FGQ data for group %0d on lane %0d", group - 1 - i, i);
+            end
+        end
         groups.allocate = FALSE;
     endtask
 
@@ -112,6 +143,8 @@ module TestBranchRecovery;
 `ifdef RSD_MARCH_FP_PIPE
         foreach (al.fpWrite[i]) al.fpWrite[i] = FALSE;
 `endif
+        CheckAdjacentGroups();
+
         // Immediate recovery must use the older call on the last RW lane.
         ResetAndAllocate();
         if (INT_ISSUE_WIDTH > 1)
@@ -167,10 +200,12 @@ module TestBranchRecovery;
         assert (renameLogic.commitNum == 1 && !rec.exceptionDetectedInCommitStage)
             else $fatal(1, "Retire the older group before reading the JALR PC");
         Tick();
-        assert (rec.exceptionDetectedInCommitStage && dbg.lastCommittedPC == PC0)
+        assert (rec.exceptionDetectedInCommitStage && dbg.lastCommittedPC == PC0 &&
+                groups.commitReadData.firstPC == PC0)
             else $fatal(1, "Expected a deferred commit-time JALR fault");
         Tick();
-        assert (csr.triggerExcpt && csr.excptCause == EXEC_STATE_FAULT_INSN_MISALIGNED &&
+        assert (groups.commitReadData.firstPC == PC1 &&
+                csr.triggerExcpt && csr.excptCause == EXEC_STATE_FAULT_INSN_MISALIGNED &&
                 csr.excptCauseAddr == PC1 && csr.excptCauseDataAddr == TARGET1 + 2 &&
                 rec.fetchRedirect.valid && rec.fetchRedirect.pc == csr.excptTargetAddr &&
                 !rec.fetchRedirect.restorePredCtx && !rec.fetchRedirect.rasPush)

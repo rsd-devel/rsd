@@ -121,7 +121,7 @@ module IntegerRegisterReadStage(
             intSubInfo[i] = iqData[i].intOpInfo.intSubInfo;
             opSrc[i] = iqData[i].opSrc;
             opDst[i] = iqData[i].opDst;
-            insnPred[i] = fetchGroupQueue.intReadData[i].insnPred[iqData[i].fetchGroup.offset];
+            insnPred[i] = fetchGroupQueue.intReadData[i].metadata.insnPred[iqData[i].fetchGroup.offset];
             pc[i] = FetchGroupPC(fetchGroupQueue.intReadData[i], iqData[i].fetchGroup.offset);
 
             //
@@ -189,10 +189,10 @@ module IntegerRegisterReadStage(
             // Issue queue data
             nextStage[i].intQueueData = pipeReg[i].intQueueData;
             nextStage[i].pc = pc[i];
-            nextStage[i].bPred.group = fetchGroupQueue.intReadData[i].groupPred;
+            nextStage[i].bPred.group = fetchGroupQueue.intReadData[i].metadata.groupPred;
             nextStage[i].bPred.insn = insnPred[i];
             nextStage[i].bPred.takenAddr = insnPred[i].predTaken ? fetchGroupQueue.intReadData[i].takenAddr : '0;
-            nextStage[i].bPred.btbNeedsUpdate = fetchGroupQueue.intReadData[i].btbNeedsUpdate;
+            nextStage[i].bPred.btbNeedsUpdate = fetchGroupQueue.intReadData[i].metadata.btbNeedsUpdate;
 
             // バイパス制御
             nextStage[i].bCtrl = bypass.intCtrlOut[i];

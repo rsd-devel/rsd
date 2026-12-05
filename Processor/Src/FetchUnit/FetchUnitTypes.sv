@@ -227,27 +227,27 @@ typedef struct packed {
 } DecodedBranchPredPath;
 
 // One queue entry describes all instructions accepted together by Rename.
-localparam FETCH_GROUP_QUEUE_SIZE = CONF_ACTIVE_LIST_ENTRY_NUM;
+localparam FETCH_GROUP_QUEUE_SIZE = 32; // The PC table has two banks of 16 entries.
 typedef logic [$clog2(FETCH_GROUP_QUEUE_SIZE)-1:0] FetchGroupIndexPath;
-typedef logic [PC_WIDTH-1:$clog2(FETCH_GROUP_BYTE_NUM)] FetchGroupBasePath;
 typedef struct packed {
     FetchGroupIndexPath index;
     BTB_OffsetPath offset;
 } FetchGroupRefPath;
 
 typedef struct packed {
-    FetchGroupBasePath basePC;
-    PC_Path takenAddr; // Only the predicted-taken instruction in this group uses the target.
     logic btbNeedsUpdate; // Belongs to the same instruction as takenAddr.
     BranchGroupPredPath groupPred;
     BranchInsnPredPath [FETCH_WIDTH-1:0] insnPred;
+} FetchGroupMetadataPath;
+
+typedef struct packed {
+    PC_Path firstPC; // The first instruction accepted by Rename can be mid-group.
+    PC_Path takenAddr; // Only the predicted-taken instruction in this group uses the target.
+    FetchGroupMetadataPath metadata;
 } FetchGroupEntryPath;
 
 function automatic PC_Path FetchGroupPC(FetchGroupEntryPath entry, BTB_OffsetPath offset);
-    PC_Path pc;
-    pc = PC_Path'(offset) << INSN_ADDR_BIT_WIDTH;
-    pc[PC_WIDTH-1:$clog2(FETCH_GROUP_BYTE_NUM)] = entry.basePC;
-    return pc;
+    return ToFetchGroupBase(entry.firstPC) | (PC_Path'(offset) << INSN_ADDR_BIT_WIDTH);
 endfunction
 
 // The checkpoint precedes the redirecting instruction.
