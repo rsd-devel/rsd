@@ -348,8 +348,7 @@ endmodule : InitializedBlockRAM
 // 1-read / 1-write
 module DistributedDualPortRAM #( 
     parameter ENTRY_NUM = 128, 
-    parameter ENTRY_BIT_SIZE = 64,
-    parameter VIVADO_RAM_STYLE = "auto"
+    parameter ENTRY_BIT_SIZE = 64
 )( 
     input logic clk,
     input logic we,
@@ -361,7 +360,7 @@ module DistributedDualPortRAM #(
 
     typedef logic [ENTRY_BIT_SIZE-1: 0] Value;
 `ifdef RSD_SYNTHESIS_VIVADO
-    (* ram_style = VIVADO_RAM_STYLE *)
+    (* ram_style = "distributed" *)
 `endif
     Value array[ENTRY_NUM];  // synthesis syn_ramstyle = "select_ram"
 
