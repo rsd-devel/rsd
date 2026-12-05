@@ -63,9 +63,11 @@ output
     end
 
     always_comb begin
+        // Drain older stores before a ZAAMO reads through the cache.
         // Ordinary loads are serialized on MMIO refetch. LR is serialized at decode.
         waitForStoreQueue = opInfo[0].mopType == MOP_TYPE_MEM &&
             (opInfo[0].mopSubType.memType == MEM_MOP_TYPE_FENCE ||
+             opInfo[0].mopSubType.memType == MEM_MOP_TYPE_ZAAMO ||
              (opInfo[0].mopSubType.memType == MEM_MOP_TYPE_LOAD && !opInfo[0].operand.memOp.isZalrsc));
 
         // multiple serialized ops must not be sent to this stage.
