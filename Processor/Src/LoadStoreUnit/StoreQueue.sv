@@ -232,6 +232,7 @@ module StoreQueue(
     LSQ_WordByteEnablePath executedLoadByteRE[LOAD_ISSUE_WIDTH];
 
     // Store-Load Forwarding
+    StoreQueueOneHotPath entryForwardMiss[LOAD_ISSUE_WIDTH];
     logic storeLoadForwarded [ LOAD_ISSUE_WIDTH ];
     LSQ_BlockDataPath forwardedLoadData [ LOAD_ISSUE_WIDTH ];
     logic forwardMiss[ LOAD_ISSUE_WIDTH ];
@@ -276,9 +277,9 @@ module StoreQueue(
             for (int j = 0; j < STORE_QUEUE_ENTRY_NUM; j++) begin
                 addrMatch[i][j] =
                     storeQueue[j].valid &&
-                    port.executedLoadMemMapType[i] != MMT_ILLEGAL && 
                     storeQueue[j].address == LSQ_ToBlockAddr(port.executedLoadAddr[i]) &&
                     ((storeQueue[j].byteWE & executedLoadByteRE[i]) != '0);
+                entryForwardMiss[i][j] = ((~storeQueue[j].byteWE & executedLoadByteRE[i]) != '0);
             end
         end
 
@@ -287,9 +288,7 @@ module StoreQueue(
             // ストアがwriteしてないバイトを、ロードがreadしようとした場合、
             // フォワーディングは失敗となる。
             if (pickedPtr[i] < STORE_QUEUE_ENTRY_NUM) begin
-                // Use the byte mask mirrored in the address entries so forwarding
-                // control does not have to wait for the data RAM read.
-                forwardMiss[i] = ((~storeQueue[pickedPtr[i]].byteWE & executedLoadByteRE[i]) != '0);
+                forwardMiss[i] = entryForwardMiss[i][pickedPtr[i]];
                 forwardedLoadData[i] = forwardedDataEntry[i].data;
             end
             else begin
@@ -297,7 +296,8 @@ module StoreQueue(
                 forwardMiss[i] = FALSE;
                 forwardedLoadData[i] = '0;
             end
-            storeLoadForwarded[i] = port.executeLoad[i] && picked[i];
+            storeLoadForwarded[i] = port.executeLoad[i] && picked[i] &&
+                port.executedLoadMemMapType[i] != MMT_ILLEGAL;
         end
 
         port.forwardedLoadData = forwardedLoadData;
