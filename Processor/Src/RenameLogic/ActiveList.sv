@@ -95,7 +95,8 @@ module ActiveList(
             end
         end
 
-        if( RECOVERY_FROM_ACTIVE_LIST && ( port.popTailNum > 0 ) ) begin
+        // After rollback, reuse the idle read ports to recover the fetch group queue's tail.
+        if ((RECOVERY_FROM_ACTIVE_LIST && port.popTailNum > 0) || port.restoreFetchGroupTail) begin
             readPtrList = tailPtrList;
         end else begin
             readPtrList = headPtrList;
@@ -143,6 +144,33 @@ module ActiveList(
         port.readData = readData;
     end
 
+`ifndef RSD_DISABLE_DEBUG_REGISTER
+    // An early branch redirect is consumed before Commit sees it. Keep both marks
+    // until the entry is reused, so retirement can select only surviving instructions.
+    ActiveListDebugRegister [ACTIVE_LIST_ENTRY_NUM-1:0] regDebugEntries;
+    always_ff @(posedge port.clk) begin
+        if (port.rst) begin
+            regDebugEntries <= '0;
+        end
+        else begin
+            for (int i = 0; i < INT_ISSUE_WIDTH; i++) begin
+                if (port.intWrite[i] && port.intWriteData[i].isBranch &&
+                    port.intWriteData[i].state == EXEC_STATE_REFETCH_NEXT)
+                    regDebugEntries[port.intWriteData[i].ptr].execPredMiss <= TRUE;
+            end
+            for (int i = 0; i < RENAME_WIDTH; i++) begin
+                if (pushTail[i]) begin
+                    regDebugEntries[pushedTailPtr[i]].decodePredMiss <= pushedTailData[i].decodePredMiss;
+                    regDebugEntries[pushedTailPtr[i]].execPredMiss <= FALSE;
+                end
+            end
+        end
+    end
+
+    always_comb begin
+        debug.activeList = regDebugEntries;
+    end
+`endif
 
     //
     // --- Execution result write
@@ -177,9 +205,8 @@ module ActiveList(
     // Record the oldest recovery point of an op that occurs misprediction.
     typedef struct packed
     {
-        PC_Path pc;
         BranchRecoveryPath predCtx;
-        AddrPath faultingDataAddr;
+        AddrPath resultAddr;
         ActiveListIndexPath ptr;
         LoadQueueIndexPath loadQueuePtr;
         StoreQueueIndexPath storeQueuePtr;
@@ -259,9 +286,8 @@ module ActiveList(
                 nextRecoveryReg.ptr = writeData[i].ptr;
                 nextRecoveryReg.loadQueuePtr = writeData[i].loadQueuePtr;
                 nextRecoveryReg.storeQueuePtr = writeData[i].storeQueuePtr;
-                nextRecoveryReg.pc = writeData[i].pc;
                 nextRecoveryReg.predCtx = writeData[i].predCtx;
-                nextRecoveryReg.faultingDataAddr = writeData[i].dataAddr;
+                nextRecoveryReg.resultAddr = writeData[i].resultAddr;
                 nextRecoveryReg.state = writeData[i].state;
 
                 nextRecoveryReg.elp = writeData[i].elp;
@@ -269,11 +295,10 @@ module ActiveList(
 
                 // Rwステージで例外が検出された時点でリカバリを開始する(詳細はRecoveryManager)
                 // EXEC_STATE_TRAP や例外は必ずコミット時に処理する（CSR の操作が伴うため）
-                exceptionDetected = writeData[i].state inside {
-                    EXEC_STATE_REFETCH_NEXT, EXEC_STATE_REFETCH_THIS, EXEC_STATE_REFETCH_THIS_SERIALIZED
-                };
+                // Only a resolved branch redirect has its target at writeback.
+                exceptionDetected = writeData[i].isBranch && writeData[i].state == EXEC_STATE_REFETCH_NEXT;
                 exceptionIndex = i;
-                if (!(writeData[i].state inside {EXEC_STATE_REFETCH_NEXT, EXEC_STATE_REFETCH_THIS, EXEC_STATE_REFETCH_THIS_SERIALIZED})) begin
+                if (!exceptionDetected) begin
                     // Need to update the recovery register when handling exceptions at commit time
                     startRecoveryAtCommit = TRUE;
                 end
@@ -301,15 +326,10 @@ module ActiveList(
             end
         end
 
-        //PCのリカバリに用いる
-        //これらのPCはRecoveryManagerのRecoveryRegisterを経由してFetchStageに送られる
-        recovery.recoveredPC_FromCommitStage = ToAddrFromPC(recoveryReg.pc);
-        recovery.recoveredPC_FromRwStage = ToAddrFromPC(nextRecoveryReg.pc);
+        recovery.resultAddrFromCommit = recoveryReg.resultAddr;
+        recovery.resultAddrFromRW = nextRecoveryReg.resultAddr;
         recovery.recoveredPredCtx_FromCommitStage = recoveryReg.predCtx;
         recovery.recoveredPredCtx_FromRwStage = nextRecoveryReg.predCtx;
-
-        // Fault handling
-        recovery.faultingDataAddr = recoveryReg.faultingDataAddr;
 
         // Keep both sides of the recovery point with its PC and cause.
         recovery.elp_FromCommitStage = recoveryReg.elp;

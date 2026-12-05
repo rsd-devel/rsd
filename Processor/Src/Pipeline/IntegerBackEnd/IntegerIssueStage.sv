@@ -18,6 +18,7 @@ module IntegerIssueStage(
     IntegerIssueStageIF.ThisStage port,
     ScheduleStageIF.IntNextStage prev,
     SchedulerIF.IntegerIssueStage scheduler,
+    FetchGroupQueueIF.IntegerIssueStage fetchGroupQueue,
     RecoveryManagerIF.IntegerIssueStage recovery,
     ControllerIF.IntegerIssueStage ctrl,
     DebugIF.IntegerIssueStage debug
@@ -82,6 +83,8 @@ module IntegerIssueStage(
                 issuedData[i] = scheduler.intIssuedData[i];
                 valid[i] = !stall && pipeReg[i].valid;
             end
+            // The RAM responds alongside the registered µop in RegisterRead.
+            fetchGroupQueue.intReadIndex[i] = issuedData[i].fetchGroup.index;
 
             issueQueuePtr[i] = pipeReg[i].issueQueuePtr;
 

@@ -44,6 +44,7 @@ interface ActiveListIF( input logic clk, rst );
 
     // The count of entries from exception op to tail
     ActiveListCountPath recoveryEntryNum;
+    logic restoreFetchGroupTail;
 
     // 'execState' is updated on execution.
     logic               intWrite[INT_ISSUE_WIDTH];
@@ -85,6 +86,7 @@ interface ActiveListIF( input logic clk, rst );
         pushedTailData,
         popHeadNum,
         popTailNum,
+        restoreFetchGroupTail,
         intWrite,
         intWriteData,
 `ifndef RSD_MARCH_UNIFIED_MULDIV_MEM_PIPE
@@ -178,7 +180,12 @@ interface ActiveListIF( input logic clk, rst );
         recoveryEntryNum,
     output
         popHeadNum,
-        popTailNum
+        popTailNum,
+        restoreFetchGroupTail
+    );
+
+    modport FetchGroupQueue(
+        input readData, popHeadNum, validEntryNum, restoreFetchGroupTail
     );
 
     modport RecoveryManager(

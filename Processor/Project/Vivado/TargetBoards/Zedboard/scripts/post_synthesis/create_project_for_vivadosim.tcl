@@ -368,6 +368,8 @@ set files [list \
  [file normalize "${origin_dir}/../../../../Src/RenameLogic/RenameLogic.sv"] \
  [file normalize "${origin_dir}/../../../../Src/RenameLogic/RenameLogicIF.sv"] \
  [file normalize "${origin_dir}/../../../../Src/RenameLogic/ActiveListIF.sv"] \
+ [file normalize "${origin_dir}/../../../../Src/RenameLogic/FetchGroupQueueIF.sv"] \
+ [file normalize "${origin_dir}/../../../../Src/RenameLogic/FetchGroupQueue.sv"] \
  [file normalize "${origin_dir}/../../../../Src/RenameLogic/ActiveList.sv"] \
  [file normalize "${origin_dir}/../../../../Src/RenameLogic/RMT.sv"] \
  [file normalize "${origin_dir}/../../../../Src/RenameLogic/RetirementRMT.sv"] \
@@ -928,6 +930,16 @@ set file_obj [get_files -of_objects [get_filesets sources_1] [list "*$file"]]
 set_property -name "file_type" -objects $file_obj -value "SystemVerilog"
 
 set file "$origin_dir/../../../../Src/RenameLogic/ActiveListIF.sv"
+set file [file normalize $file]
+set file_obj [get_files -of_objects [get_filesets sources_1] [list "*$file"]]
+set_property -name "file_type" -objects $file_obj -value "SystemVerilog"
+
+set file "$origin_dir/../../../../Src/RenameLogic/FetchGroupQueueIF.sv"
+set file [file normalize $file]
+set file_obj [get_files -of_objects [get_filesets sources_1] [list "*$file"]]
+set_property -name "file_type" -objects $file_obj -value "SystemVerilog"
+
+set file "$origin_dir/../../../../Src/RenameLogic/FetchGroupQueue.sv"
 set file [file normalize $file]
 set file_obj [get_files -of_objects [get_filesets sources_1] [list "*$file"]]
 set_property -name "file_type" -objects $file_obj -value "SystemVerilog"

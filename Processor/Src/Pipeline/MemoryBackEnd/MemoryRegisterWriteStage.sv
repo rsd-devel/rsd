@@ -122,8 +122,7 @@ module MemoryRegisterWriteStage(
             end
             execState[i] = alWriteData[i].state;
 
-            alWriteData[i].pc = pipeReg[i].pc;
-            alWriteData[i].dataAddr = pipeReg[i].addrOut;
+            alWriteData[i].resultAddr = pipeReg[i].addrOut;
 
             activeList.memWrite[i] = update[i] && !pipeReg[i].isDiv;
             activeList.memWriteData[i] = alWriteData[i];

@@ -203,7 +203,7 @@ module MemoryTagAccessStage(
                     (isLoad[i] || (isZaamo[i] && !amoCacheHit[i]));
             loadStoreUnit.executedLoadAddr[i] = ldPipeReg[i].phyAddrOut;
             loadStoreUnit.executedLoadMemMapType[i] = ldPipeReg[i].memMapType;
-            loadStoreUnit.executedLoadPC[i] = ldIqData[i].pc;
+            loadStoreUnit.executedLoadMDT_Index[i] = ldIqData[i].mdtIndex;
             loadStoreUnit.executedLoadMemAccessMode[i] = ldIqData[i].memOpInfo.memAccessMode;
             loadStoreUnit.executedStoreQueuePtrByLoad[i] = ldIqData[i].storeQueuePtr;
             loadStoreUnit.executedLoadQueuePtrByLoad[i] = ldIqData[i].loadQueuePtr;
@@ -216,7 +216,7 @@ module MemoryTagAccessStage(
             ldRecordData[i].activeListPtr = ldIqData[i].activeListPtr;
             ldRecordData[i].opSrc         = ldIqData[i].opSrc;
             ldRecordData[i].opDst         = ldIqData[i].opDst;
-            ldRecordData[i].pc            = ldIqData[i].pc;
+            ldRecordData[i].mdtIndex      = ldIqData[i].mdtIndex;
             ldRecordData[i].memOpInfo     = ldIqData[i].memOpInfo;
             ldRecordData[i].storeQueueRecoveryPtr = ldIqData[i].storeQueueRecoveryPtr;
             ldRecordData[i].loadQueueRecoveryPtr  = ldIqData[i].loadQueueRecoveryPtr;
@@ -337,7 +337,6 @@ module MemoryTagAccessStage(
             ldNextStage[i].activeListPtr = ldIqData[i].activeListPtr;
             ldNextStage[i].loadQueueRecoveryPtr  = ldIqData[i].loadQueueRecoveryPtr;
             ldNextStage[i].storeQueueRecoveryPtr = ldIqData[i].storeQueueRecoveryPtr;
-            ldNextStage[i].pc = ldIqData[i].pc;
 
             ldNextStage[i].hasAllocatedMSHR = ldRecordData[i].hasAllocatedMSHR;
             ldNextStage[i].mshrID = ldRecordData[i].mshrID;
@@ -547,7 +546,7 @@ module MemoryTagAccessStage(
             stRecordData[i].activeListPtr = stIqData[i].activeListPtr;
             stRecordData[i].opSrc         = stIqData[i].opSrc;
             stRecordData[i].opDst         = stIqData[i].opDst;
-            stRecordData[i].pc = stIqData[i].pc;
+            stRecordData[i].mdtIndex = stIqData[i].mdtIndex;
             stRecordData[i].storeQueueRecoveryPtr = stIqData[i].storeQueueRecoveryPtr;
             stRecordData[i].loadQueueRecoveryPtr  = stIqData[i].loadQueueRecoveryPtr;
             stRecordData[i].memOpInfo = stIqData[i].memOpInfo;
@@ -583,7 +582,6 @@ module MemoryTagAccessStage(
             stNextStage[i].activeListPtr  = stIqData[i].activeListPtr;
             stNextStage[i].loadQueueRecoveryPtr = stIqData[i].loadQueueRecoveryPtr;
             stNextStage[i].storeQueueRecoveryPtr = stIqData[i].storeQueueRecoveryPtr;
-            stNextStage[i].pc  = stIqData[i].pc;
 
             stNextStage[i].hasAllocatedMSHR = FALSE;
             stNextStage[i].mshrID = 0;

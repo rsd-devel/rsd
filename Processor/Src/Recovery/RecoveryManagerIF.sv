@@ -7,6 +7,7 @@
 //
 
 import BasicTypes::*;
+import MemoryMapTypes::*;
 import FetchUnitTypes::*;
 import MicroOpTypes::*;
 import PipelineTypes::*;
@@ -37,12 +38,10 @@ interface RecoveryManagerIF( input logic clk, rst );
 
     // PC control
     logic    toCommitPhase;
-    AddrPath recoveredPC_FromCommitStage;
-    AddrPath recoveredPC_FromRwStage;
+    PC_Path fetchGroupPC;
+    AddrPath resultAddrFromCommit;
+    AddrPath resultAddrFromRW;
     BranchRecoveryPath recoveredPredCtx_FromCommitStage, recoveredPredCtx_FromRwStage;
-
-    // For fault handling
-    AddrPath faultingDataAddr;
 
     // elp
     ELP_State_Type elp_FromCommitStage;
@@ -116,9 +115,9 @@ interface RecoveryManagerIF( input logic clk, rst );
         issueQueueReturnIndex,
         replayQueueFlushedOpExist,
         wakeupPipelineRegFlushedOpExist,
-        recoveredPC_FromCommitStage,
-        recoveredPC_FromRwStage,
-        faultingDataAddr,
+        resultAddrFromCommit,
+        fetchGroupPC,
+        resultAddrFromRW,
         recoveredPredCtx_FromCommitStage,
         recoveredPredCtx_FromRwStage,
         elp_FromCommitStage,
@@ -153,6 +152,7 @@ interface RecoveryManagerIF( input logic clk, rst );
         unableToStartRecovery,
         renameLogicRecoveryRMT,
     output
+        fetchGroupPC,
         exceptionDetectedInCommitStage,
         recoveryOpIndex,
         refetchTypeFromCommitStage,
@@ -441,9 +441,8 @@ interface RecoveryManagerIF( input logic clk, rst );
     output
         exceptionDetectedInRwStage,
         refetchTypeFromRwStage,
-        recoveredPC_FromCommitStage,
-        recoveredPC_FromRwStage,
-        faultingDataAddr,
+        resultAddrFromCommit,
+        resultAddrFromRW,
         recoveredPredCtx_FromCommitStage,
         recoveredPredCtx_FromRwStage,
         elp_FromCommitStage,

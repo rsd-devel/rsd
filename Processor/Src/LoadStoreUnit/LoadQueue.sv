@@ -98,7 +98,7 @@ module LoadQueue(
                     loadQueue[ executedLoadQueuePtrByLoad[i] ].finished <= TRUE;
                     loadQueue[ executedLoadQueuePtrByLoad[i] ].address <= executedLoadAddr[i];
                     loadQueue[ executedLoadQueuePtrByLoad[i] ].wordRE <= executedLoadWordRE[i];
-                    loadQueue[ executedLoadQueuePtrByLoad[i] ].pc <= port.executedLoadPC[i];
+                    loadQueue[ executedLoadQueuePtrByLoad[i] ].mdtIndex <= port.executedLoadMDT_Index[i];
                 end
             end
 
@@ -153,8 +153,8 @@ module LoadQueue(
     LSQ_BlockAddrPath executedStoreAddr[STORE_ISSUE_WIDTH];
     LSQ_BlockWordEnablePath executedStoreWordWE[STORE_ISSUE_WIDTH];
 
-    // This is assigned with PC of load that caused a violation with store.
-    PC_Path conflictLoadPC[STORE_ISSUE_WIDTH];
+    // Train the predictor entry of the load that conflicted with this store.
+    MDT_IndexPath conflictLoadMDT_Index[STORE_ISSUE_WIDTH];
     
     always_comb begin
 
@@ -166,7 +166,7 @@ module LoadQueue(
         // a currently executed store.
         for (int si = 0; si < STORE_ISSUE_WIDTH; si++) begin
             violation[si] = FALSE;
-            conflictLoadPC[si] = '0;
+            conflictLoadMDT_Index[si] = '0;
             executedStoreAddr[si] = LSQ_ToBlockAddr(port.executedStoreAddr[si]);
             executedStoreWordWE[si] = LSQ_ToBlockWordEnable(
                 port.executedStoreAddr[si],
@@ -195,7 +195,7 @@ module LoadQueue(
                 if (picked[si] && pickedPtr[si] < LOAD_QUEUE_ENTRY_NUM) begin
                     // Assign write address for Memory dependent predictor
                     // with inst which caused violation inside load queue.
-                    conflictLoadPC[si] = loadQueue[pickedPtr[si]].pc;
+                    conflictLoadMDT_Index[si] = loadQueue[pickedPtr[si]].mdtIndex;
                 end
             end
             else begin
@@ -234,13 +234,13 @@ module LoadQueue(
                 ) begin
                     // Violation is caused by load & store executed in this cycle.
                     violation[si] = TRUE;
-                    conflictLoadPC[si] = port.executedLoadPC[li];
+                    conflictLoadMDT_Index[si] = port.executedLoadMDT_Index[li];
                 end
             end
         end
 
         // Send write address of Memory dependent predictor with IF.
-        port.conflictLoadPC = conflictLoadPC;
+        port.conflictLoadMDT_Index = conflictLoadMDT_Index;
         
         // Output violation information.
         for (int i = 0; i < STORE_ISSUE_WIDTH; i++) begin

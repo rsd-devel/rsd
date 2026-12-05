@@ -24,11 +24,7 @@ module DispatchStage(
     DebugIF.DispatchStage debug
 );
 
-    // パディングは IntOpSubInfo のみ行う．対応できない場合は ASSERT に引っかかる
-    `RSD_STATIC_ASSERT(
-        INT_SUB_INFO_BIT_WIDTH <= BR_SUB_INFO_BIT_WIDTH, 
-        "Invalid padding at IntOpSubInfo"
-    );
+    `RSD_STATIC_ASSERT(BR_SUB_INFO_PADDING_BIT_WIDTH > 0, "Invalid padding in BrOpSubInfo");
 
     // --- Pipeline registers
     DispatchStageRegPath pipeReg [ DISPATCH_WIDTH ];
@@ -116,8 +112,11 @@ module DispatchStage(
             intEntry[i].loadQueueRecoveryPtr = pipeReg[i].loadQueueRecoveryPtr;
             intEntry[i].storeQueueRecoveryPtr = pipeReg[i].storeQueueRecoveryPtr;
 
-            // PC
-            intEntry[i].pc = pipeReg[i].pc;
+            intEntry[i].fetchGroup = pipeReg[i].fetchGroup;
+`ifdef RSD_FUNCTIONAL_SIMULATION
+            intEntry[i].referencePC = pipeReg[i].referencePC;
+            intEntry[i].referenceGroupPred = pipeReg[i].referenceGroupPred;
+`endif
 
             intEntry[i].elp             = pipeReg[i].elp;
             intEntry[i].nextELP  = pipeReg[i].nextELP;
@@ -127,11 +126,10 @@ module DispatchStage(
             intSubInfo[i].shiftIn       = opInfo[i].operand.intOp.shiftIn;
             intSubInfo[i].shiftType     = opInfo[i].operand.intOp.shiftType;
             intSubInfo[i].aluCode       = opInfo[i].operand.intOp.aluCode;
-            intSubInfo[i].padding = '0;
 
             brSubInfo[i].brType = opInfo[i].operand.brOp.brType;
             brSubInfo[i].brDisp = opInfo[i].operand.brOp.brDisp;
-            brSubInfo[i].bPred = pipeReg[i].brPred;
+            brSubInfo[i].padding = '0;
             brSubInfo[i].operandTypeA = opInfo[i].opTypeA;
             brSubInfo[i].operandTypeB = opInfo[i].opTypeB;
 
@@ -153,9 +151,6 @@ module DispatchStage(
 
             // ActiveListIndexPath
             complexEntry[i].activeListPtr = pipeReg[i].activeListPtr;
-
-            // PC
-            complexEntry[i].pc = pipeReg[i].pc;
 
             complexEntry[i].loadQueueRecoveryPtr = pipeReg[i].loadQueueRecoveryPtr;
             complexEntry[i].storeQueueRecoveryPtr = pipeReg[i].storeQueueRecoveryPtr;
@@ -220,8 +215,8 @@ module DispatchStage(
             memEntry[i].loadQueueRecoveryPtr = pipeReg[i].loadQueueRecoveryPtr;
             memEntry[i].storeQueueRecoveryPtr = pipeReg[i].storeQueueRecoveryPtr;
 
-            // PC
-            memEntry[i].pc = pipeReg[i].pc;
+            // Only the training index is needed if a younger load violates a store.
+            memEntry[i].mdtIndex = pipeReg[i].mdtIndex;
 
             memEntry[i].serialized = pipeReg[i].opInfo.serialized;
             memEntry[i].elp = pipeReg[i].elp;
@@ -248,8 +243,6 @@ module DispatchStage(
             fpEntry[i].loadQueueRecoveryPtr  = pipeReg[i].loadQueuePtr;
             fpEntry[i].storeQueueRecoveryPtr = pipeReg[i].storeQueuePtr;
 
-            // PC
-            fpEntry[i].pc = pipeReg[i].pc;
 `endif
  
             //

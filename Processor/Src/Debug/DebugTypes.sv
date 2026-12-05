@@ -284,15 +284,16 @@ typedef struct packed { // CommitStageDebugRegister
     logic flush;
     OpId opId;
 
+    logic retiredInsn;
 `ifdef RSD_FUNCTIONAL_SIMULATION
     logic releaseReg;
     PRegNumPath phyReleasedReg;
 `endif
 } CommitStageDebugRegister;
 
-typedef struct packed { // ActiveListDebugRegister
-    logic finished;
-    OpId opId;
+typedef struct packed {
+    logic decodePredMiss;
+    logic execPredMiss;
 } ActiveListDebugRegister;
 
 typedef struct packed { // SchedulerDebugRegister
@@ -352,6 +353,7 @@ typedef struct packed { // DebugRegister
     logic toRecoveryPhase;
     ActiveListIndexPath activeListHeadPtr;
     ActiveListCountPath activeListCount;
+    ActiveListDebugRegister [ ACTIVE_LIST_ENTRY_NUM-1:0 ] activeList;
 
     // Pipeline control signal
     PipelineControll ifStagePipeCtrl;

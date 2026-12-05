@@ -16,6 +16,7 @@ module TestBranchRecovery;
     FetchStageIF fetch(.*);
     RegisterFileIF rf(.*);
     ActiveListIF al(.*);
+    FetchGroupQueueIF groups(.*);
     RecoveryManagerIF rec(.*);
     ControllerIF ctrl(.*);
     DebugIF dbg(.*);
@@ -28,7 +29,8 @@ module TestBranchRecovery;
 
     IntegerRegisterWriteStage rw(ex, scheduler, fetch, rf, al, rec, ctrl, dbg);
     ActiveList activeList(al, rec, ctrl, dbg);
-    CommitStage commitStage(cm, renameLogic, al, lsu, rec, csr, dbg);
+    FetchGroupQueue groupQueue(groups, al);
+    CommitStage commitStage(cm, renameLogic, al, lsu, rec, csr, dbg, groups);
     RecoveryManager recovery(rec, al, csr, idStage, ctrl, perf);
 
     always_comb al.popHeadNum = renameLogic.commitNum;
@@ -44,7 +46,9 @@ module TestBranchRecovery;
     localparam PC_Path TARGET0 = 'h80003ab0, TARGET1 = 'h80004318;
     localparam LAST_RW_LANE = INT_ISSUE_WIDTH - 1;
 
-    task automatic ResetAndAllocate();
+    task automatic ResetAndAllocate(input bit mem0 = FALSE, input bit mem1 = FALSE);
+        PC_Path pc;
+        groups.allocate = FALSE;
         rst = TRUE;
         rec.replayQueueFlushedOpExist = FALSE;
         foreach (ex.nextStage[i]) ex.nextStage[i] = '0;
@@ -52,14 +56,54 @@ module TestBranchRecovery;
         Tick();
         rst = FALSE;
         al.pushTail[0] = TRUE;
+        groups.allocate = TRUE;
         for (int i = 0; i < 2; i++) begin
             al.pushedTailData[0] = '0;
-            al.pushedTailData[0].pc = i == 0 ? PC0 : PC1;
-            al.pushedTailData[0].isBranch = TRUE;
+            pc = i == 0 ? PC0 : PC1;
+            groups.writeData = '0;
+            groups.writeData.firstPC = pc;
+            al.pushedTailData[0].fetchGroup.index = groups.allocatedIndex;
+            al.pushedTailData[0].fetchGroup.offset = ToFetchGroupOffset(pc);
+`ifdef RSD_FUNCTIONAL_SIMULATION
+            al.pushedTailData[0].pc = pc;
+`endif
+            al.pushedTailData[0].isBranch = !(i == 0 ? mem0 : mem1);
             al.pushedTailData[0].last = TRUE;
             Tick();
         end
         al.pushTail[0] = FALSE;
+        groups.allocate = FALSE;
+    endtask
+
+    // Successive Rename bundles may start partway through different fetch groups.
+    function automatic PC_Path GroupPC(input int group);
+        return PC0 + PC_Path'(group * 'h104);
+    endfunction
+
+    task automatic CheckAdjacentGroups();
+        rst = TRUE;
+        Tick();
+        rst = FALSE;
+        groups.allocate = TRUE;
+        groups.writeData = '0;
+        for (int group = 0; group < FETCH_GROUP_QUEUE_SIZE + 2; group++) begin
+            groups.writeData.firstPC = GroupPC(group);
+            groups.writeData.takenAddr = GroupPC(group + 1);
+            groups.writeData.metadata = FetchGroupMetadataPath'(group);
+            // Lane 0 reads the newest row while its successor is written.
+            // Lane 1 reads the preceding pair from RAM, including the last-to-first wrap.
+            foreach (groups.intReadIndex[i])
+                groups.intReadIndex[i] = FetchGroupIndexPath'(group - 1 - i);
+            Tick();
+            foreach (groups.intReadData[i]) begin
+                if (group > i)
+                    assert (groups.intReadData[i].firstPC == GroupPC(group - 1 - i) &&
+                            groups.intReadData[i].takenAddr == GroupPC(group - i) &&
+                            groups.intReadData[i].metadata == FetchGroupMetadataPath'(group - 1 - i))
+                        else $fatal(1, "Incorrect FGQ data for group %0d on lane %0d", group - 1 - i, i);
+            end
+        end
+        groups.allocate = FALSE;
     endtask
 
     task automatic Complete(input int lane, input int entry, input bit mispred);
@@ -68,13 +112,12 @@ module TestBranchRecovery;
         ex.nextStage[lane].dataOut.valid = TRUE;
         ex.nextStage[lane].intQueueData.activeListPtr = ActiveListIndexPath'(entry);
         ex.nextStage[lane].intQueueData.opType = INT_MOP_TYPE_RIJ;
-        ex.nextStage[lane].intQueueData.pc = entry == 0 ? PC0 : PC1;
         ex.nextStage[lane].brResult.brAddr = entry == 0 ? PC0 : PC1;
         ex.nextStage[lane].brResult.nextAddr = entry == 0 ? TARGET0 : TARGET1;
         ex.nextStage[lane].brResult.brType = BTB_CALL;
         ex.nextStage[lane].brResult.execTaken = TRUE;
         ex.nextStage[lane].brResult.valid = TRUE;
-        ex.nextStage[lane].brResult.rasPtr = RAS_IndexPath'(entry + 1);
+        ex.nextStage[lane].brResult.groupPred.rasPtr = RAS_IndexPath'(entry + 1);
         ex.nextStage[lane].brMissPred = mispred;
     endtask
 
@@ -87,6 +130,7 @@ module TestBranchRecovery;
 
     initial begin
         ctrl.backEnd = '0;
+        al.restoreFetchGroupTail = FALSE;
         rec.renameLogicRecoveryRMT = FALSE;
         rec.issueQueueReturnIndex = FALSE;
         rec.wakeupPipelineRegFlushedOpExist = FALSE;
@@ -99,6 +143,8 @@ module TestBranchRecovery;
 `ifdef RSD_MARCH_FP_PIPE
         foreach (al.fpWrite[i]) al.fpWrite[i] = FALSE;
 `endif
+        CheckAdjacentGroups();
+
         // Immediate recovery must use the older call on the last RW lane.
         ResetAndAllocate();
         if (INT_ISSUE_WIDTH > 1)
@@ -140,22 +186,70 @@ module TestBranchRecovery;
         Tick();
         CheckRedirect(TARGET1, 3);
 
-        // A misaligned JALR traps at its source PC with the bad target in mtval.
+        // Retiring the older group competes with a misaligned JALR for the shared PC read.
         ResetAndAllocate();
         csr.excptTargetAddr = 'h8000c000;
-        Complete(LAST_RW_LANE, 0, TRUE);
-        ex.nextStage[LAST_RW_LANE].brResult.nextAddr = TARGET0 + 2;
+        Complete(LAST_RW_LANE, 1, TRUE);
+        ex.nextStage[LAST_RW_LANE].brResult.nextAddr = TARGET1 + 2;
         Tick();
         ex.nextStage[LAST_RW_LANE] = '0;
+        Complete(0, 0, FALSE);
         Tick();
-        assert (rec.exceptionDetectedInCommitStage) else $fatal(1, "Expected a commit-time fault");
+        ex.nextStage[0] = '0;
         Tick();
-        assert (csr.triggerExcpt && csr.excptCause == EXEC_STATE_FAULT_INSN_MISALIGNED &&
-                csr.excptCauseAddr == PC0 && csr.excptCauseDataAddr == TARGET0 + 2 &&
+        assert (renameLogic.commitNum == 1 && !rec.exceptionDetectedInCommitStage)
+            else $fatal(1, "Retire the older group before reading the JALR PC");
+        Tick();
+        assert (rec.exceptionDetectedInCommitStage && dbg.lastCommittedPC == PC0 &&
+                groups.commitReadData.firstPC == PC0)
+            else $fatal(1, "Expected a deferred commit-time JALR fault");
+        Tick();
+        assert (groups.commitReadData.firstPC == PC1 &&
+                csr.triggerExcpt && csr.excptCause == EXEC_STATE_FAULT_INSN_MISALIGNED &&
+                csr.excptCauseAddr == PC1 && csr.excptCauseDataAddr == TARGET1 + 2 &&
                 rec.fetchRedirect.valid && rec.fetchRedirect.pc == csr.excptTargetAddr &&
                 !rec.fetchRedirect.restorePredCtx && !rec.fetchRedirect.rasPush)
             else $fatal(1, "A misaligned JALR must report the faulting instruction and its target");
-        $display("BranchRecovery: immediate RW, deferred commit and JALR trap passed");
+
+        // A memory fault and the older retirement require different fetch-group rows.
+        ResetAndAllocate(FALSE, TRUE);
+        Complete(0, 0, FALSE);
+        Tick();
+        ex.nextStage[0] = '0;
+        al.memWrite[0] = TRUE;
+        al.memWriteData[0] = '0;
+        al.memWriteData[0].ptr = 1;
+        al.memWriteData[0].state = EXEC_STATE_FAULT_LOAD_VIOLATION;
+        al.memWriteData[0].resultAddr = 'hdeadbeef;
+        Tick();
+        al.memWrite[0] = FALSE;
+        assert (renameLogic.commitNum == 1 && !rec.exceptionDetectedInCommitStage)
+            else $fatal(1, "Retire the older group before reading the fault PC");
+        Tick();
+        assert (rec.exceptionDetectedInCommitStage && dbg.lastCommittedPC == PC0)
+            else $fatal(1, "Expected the deferred fault and the older committed PC");
+        Tick();
+        assert (csr.triggerExcpt && csr.excptCauseAddr == PC1 &&
+                csr.excptCauseDataAddr == 'hdeadbeef && dbg.lastCommittedPC == PC0)
+            else $fatal(1, "Fault must use its own group and preserve the retirement monitor");
+
+        // A younger INT misprediction must not replace an older MEM refetch on the same edge.
+        ResetAndAllocate(TRUE, FALSE);
+        Complete(0, 1, TRUE);
+        Tick();
+        ex.nextStage[0] = '0;
+        al.memWrite[0] = TRUE;
+        al.memWriteData[0] = '0;
+        al.memWriteData[0].state = EXEC_STATE_REFETCH_THIS_SERIALIZED;
+        #1;
+        assert (!rec.exceptionDetectedInRwStage) else $fatal(1, "Younger RW recovery won");
+        Tick();
+        al.memWrite[0] = FALSE;
+        assert (rec.exceptionDetectedInCommitStage) else $fatal(1, "Older MEM recovery was lost");
+        Tick();
+        assert (rec.fetchRedirect.valid && rec.fetchRedirect.pc == PC0 && idStage.serializeNextInsn)
+            else $fatal(1, "Expected the older MEM PC and serialized refetch");
+        $display("BranchRecovery: RW and commit redirects, traps and shared PC reads passed");
         $finish;
     end
 endmodule

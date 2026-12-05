@@ -107,7 +107,8 @@ module RenameStage(
     LoadStoreUnitIF.RenameStage loadStoreUnit,
     RecoveryManagerIF.RenameStage recovery,
     ControllerIF.RenameStage ctrl,
-    DebugIF.RenameStage debug
+    DebugIF.RenameStage debug,
+    FetchGroupQueueIF.RenameStage fetchGroupQueue
 );
 
     // --- Pipeline registers
@@ -182,6 +183,7 @@ module RenameStage(
                     !renameLogic.allocatable ||
                     !scheduler.allocatable ||
                     !activeList.allocatable ||
+                    !fetchGroupQueue.allocatable ||
                     !loadStoreUnit.allocatable
                 )
             ) || serialize;
@@ -199,6 +201,7 @@ module RenameStage(
         serialize
     );
 
+    FetchGroupEntryPath fetchGroupEntry;
     logic isEnv[RENAME_WIDTH];
     always_comb begin
         //
@@ -288,14 +291,35 @@ module RenameStage(
         //
         // Active list allocation
         //
+        // Decode packs this bundle from a single fetch group, starting in lane zero.
+        fetchGroupQueue.allocate = update[0];
+        fetchGroupEntry.firstPC = pipeReg[0].pc;
+        fetchGroupEntry.metadata.groupPred = pipeReg[0].bPred.group;
+        fetchGroupEntry.metadata.insnPred = '0;
+        fetchGroupEntry.takenAddr = '0;
+        fetchGroupEntry.metadata.btbNeedsUpdate = FALSE;
         for ( int i = 0; i < RENAME_WIDTH; i++ ) begin
             activeList.pushTail[i] = update[i];
 
             `ifndef RSD_DISABLE_DEBUG_REGISTER
                 alEntry[i].opId = pipeReg[i].opId;
+                alEntry[i].decodePredMiss = pipeReg[i].decodePredMiss;
             `endif
 
+`ifdef RSD_FUNCTIONAL_SIMULATION
             alEntry[i].pc = pipeReg[i].pc;
+`endif
+            alEntry[i].fetchGroup.index = fetchGroupQueue.allocatedIndex;
+            alEntry[i].fetchGroup.offset = ToFetchGroupOffset(pipeReg[i].pc);
+            nextStage[i].fetchGroup = alEntry[i].fetchGroup;
+            // Decode packs uops into lanes. Index predictions by the original instruction offset.
+            if (valid[i]) begin
+                fetchGroupEntry.metadata.insnPred[alEntry[i].fetchGroup.offset] = pipeReg[i].bPred.insn;
+                if (pipeReg[i].bPred.insn.predTaken) begin
+                    fetchGroupEntry.takenAddr = pipeReg[i].bPred.takenAddr;
+                    fetchGroupEntry.metadata.btbNeedsUpdate = pipeReg[i].bPred.btbNeedsUpdate;
+                end
+            end
 
             alEntry[i].phyPrevDstRegNum = nextStage[i].phyPrevDstRegNum;
             alEntry[i].phyDstRegNum = nextStage[i].phyDstRegNum;
@@ -312,6 +336,7 @@ module RenameStage(
 
             nextStage[i].activeListPtr = activeList.pushedTailPtr[i];
         end
+        fetchGroupQueue.writeData = fetchGroupEntry;
         activeList.pushedTailData = alEntry;
 
         //
@@ -355,8 +380,11 @@ module RenameStage(
                 ( stall || clear || port.rst ) ? FALSE : valid[i];
 
             // Decoded micr-op and context.
-            nextStage[i].pc = pipeReg[i].pc;
-            nextStage[i].brPred = pipeReg[i].bPred;
+            nextStage[i].mdtIndex = ToMDT_Index(pipeReg[i].pc);
+`ifdef RSD_FUNCTIONAL_SIMULATION
+            nextStage[i].referencePC = pipeReg[i].pc;
+            nextStage[i].referenceGroupPred = pipeReg[i].bPred.group;
+`endif
             nextStage[i].opInfo = opInfo[i];
 
             // 以下のLSQのポインタはLSQのリカバリに用いる
@@ -382,6 +410,20 @@ module RenameStage(
 `endif
     end
 
-
-
+`ifndef RSD_SYNTHESIS
+    for (genvar i = 0; i < RENAME_WIDTH; i++) begin : checkFetchGroup
+        always_ff @(posedge port.clk) begin
+            if (!port.rst && update[i]) begin
+                assert (update[0] &&
+                    ToFetchGroupNumber(pipeReg[i].pc) == ToFetchGroupNumber(pipeReg[0].pc) &&
+                    pipeReg[i].bPred.group == pipeReg[0].bPred.group)
+                    else $fatal(1, "Rename lanes do not share a fetch group");
+                if (pipeReg[i].bPred.insn.predTaken)
+                    assert (pipeReg[i].bPred.takenAddr == fetchGroupEntry.takenAddr &&
+                        pipeReg[i].bPred.btbNeedsUpdate == fetchGroupEntry.metadata.btbNeedsUpdate)
+                        else $fatal(1, "Taken predictions in a fetch group disagree");
+            end
+        end
+    end
+`endif
 endmodule : RenameStage

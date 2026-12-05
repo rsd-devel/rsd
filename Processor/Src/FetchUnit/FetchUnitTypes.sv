@@ -118,9 +118,17 @@ localparam PHT_ENTRY_NUM = CONF_PHT_ENTRY_NUM;
 localparam PHT_ENTRY_NUM_BIT_WIDTH = $clog2(PHT_ENTRY_NUM);
 typedef logic [PHT_ENTRY_NUM_BIT_WIDTH-1:0] PHT_IndexPath;
 
-localparam PHT_ENTRY_WIDTH = 2;
-localparam PHT_ENTRY_MAX = (1 << PHT_ENTRY_WIDTH) - 1;
-typedef logic [PHT_ENTRY_WIDTH-1:0] PHT_EntryPath;
+typedef struct packed {
+    logic pred;       // Predicted direction: 1 for taken.
+    logic hysteresis; // A strong prediction (1) survives one contrary outcome.
+} PHT_EntryPath;
+
+localparam PHT_EntryPath PHT_WEAK_TAKEN = '{pred: TRUE, hysteresis: FALSE};
+localparam PHT_EntryPath PHT_STRONG_NOT_TAKEN = '{pred: FALSE, hysteresis: TRUE};
+
+function automatic PHT_EntryPath UpdatePHT_Entry(PHT_EntryPath entry, logic taken);
+    return '{pred: entry.hysteresis ? entry.pred : taken, hysteresis: entry.pred == taken};
+endfunction
 
 
 localparam PHT_QUEUE_SIZE = 4;
@@ -190,6 +198,58 @@ typedef struct packed {
 localparam RAS_ENTRY_NUM = 4;
 typedef logic [$clog2(RAS_ENTRY_NUM)-1:0] RAS_IndexPath;
 
+// All instructions in a fetch group share the table lookup and the RAS top before prediction.
+typedef struct packed {
+    BranchLookupPath brLookup;
+    RAS_IndexPath rasPtr;
+} BranchGroupPredPath;
+
+// Prediction and training information retained for each instruction offset.
+typedef struct packed {
+    logic btbHit;
+    BTB_WayIndexPath btbHitWay;
+    logic predTaken;
+    PHT_EntryPath phtPrevValue;
+} BranchInsnPredPath;
+
+typedef struct packed {
+    PC_Path takenAddr; // Selected target when predTaken is set.
+    BTB_BranchType btbBrType;
+    BranchInsnPredPath insn;
+    BranchGroupPredPath group;
+} BranchPred;
+
+typedef struct packed {
+    PC_Path takenAddr;
+    logic btbNeedsUpdate; // Decode saw a BTB miss or type mismatch, or supplied a corrected target.
+    BranchInsnPredPath insn;
+    BranchGroupPredPath group;
+} DecodedBranchPredPath;
+
+// One queue entry describes all instructions accepted together by Rename.
+localparam FETCH_GROUP_QUEUE_SIZE = 32; // The PC table has two banks of 16 entries.
+typedef logic [$clog2(FETCH_GROUP_QUEUE_SIZE)-1:0] FetchGroupIndexPath;
+typedef struct packed {
+    FetchGroupIndexPath index;
+    BTB_OffsetPath offset;
+} FetchGroupRefPath;
+
+typedef struct packed {
+    logic btbNeedsUpdate; // Belongs to the same instruction as takenAddr.
+    BranchGroupPredPath groupPred;
+    BranchInsnPredPath [FETCH_WIDTH-1:0] insnPred;
+} FetchGroupMetadataPath;
+
+typedef struct packed {
+    PC_Path firstPC; // The first instruction accepted by Rename can be mid-group.
+    PC_Path takenAddr; // Only the predicted-taken instruction in this group uses the target.
+    FetchGroupMetadataPath metadata;
+} FetchGroupEntryPath;
+
+function automatic PC_Path FetchGroupPC(FetchGroupEntryPath entry, BTB_OffsetPath offset);
+    return ToFetchGroupBase(entry.firstPC) | (PC_Path'(offset) << INSN_ADDR_BIT_WIDTH);
+endfunction
+
 // The checkpoint precedes the redirecting instruction.
 function automatic RAS_IndexPath RecoverRAS_Ptr(RAS_IndexPath ptr, BTB_BranchType brType, logic taken);
     if (taken && brType == BTB_CALL)
@@ -241,28 +301,12 @@ typedef struct packed // struct BranchResult
     BTB_BranchType brType;
     logic mispred;      // Whether the prediction result of this branch is incorrect.
     logic btbHit;       // Tag hit at Fetch, even if Decode changed the target.
-    BranchLookupPath brLookup;
     BTB_WayIndexPath btbHitWay;
     logic btbEntryCorrect;  // The hit entry needs no type or target update.
     logic valid;        // Whether this result is valid or not.
 
-    PHT_EntryPath phtPrevValue;             // PHT's counter value
-    RAS_IndexPath rasPtr;
+    PHT_EntryPath phtPrevValue;             // PHT state at prediction time
+    BranchGroupPredPath groupPred;
 } BranchResult;
-
-typedef struct packed // struct BranchPred
-{
-    PC_Path takenAddr;            // Selected target when predTaken is set.
-    logic btbHit;
-    BranchLookupPath brLookup;
-    BTB_WayIndexPath btbHitWay;
-    BTB_BranchType btbBrType;     // Original BTB classification for training.
-    logic usedRAS;                // Fetch selected the RAS target.
-    logic takenAddrChangedAtDecode; // Decode supplied the target on a redirect.
-    logic predTaken;                        // result of bpred
-    
-    PHT_EntryPath phtPrevValue;             // PHT's counter value
-    RAS_IndexPath rasPtr;   // Stack top before this fetch group.
-} BranchPred;
 
 endpackage : FetchUnitTypes

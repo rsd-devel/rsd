@@ -196,7 +196,6 @@ module MemoryAccessStage(
             nextStage[i].loadQueueRecoveryPtr = pipeReg[i].loadQueueRecoveryPtr;
             nextStage[i].storeQueueRecoveryPtr = pipeReg[i].storeQueueRecoveryPtr;
             nextStage[i].execState = pipeReg[i].execState;
-            nextStage[i].pc = pipeReg[i].pc;
             nextStage[i].addrOut = pipeReg[i].addrOut;
             nextStage[i].isStore = pipeReg[i].isStore;
             nextStage[i].isLoad = pipeReg[i].isLoad;

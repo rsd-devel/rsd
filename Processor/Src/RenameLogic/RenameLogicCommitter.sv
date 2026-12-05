@@ -213,6 +213,11 @@ module RenameLogicCommitter(
         port.flushNum = flushNum;
     end
 
+    // The final recovery cycle has no pops. The tail now identifies the youngest survivor.
+    always_comb begin
+        activeList.restoreFetchGroupTail = phase == PHASE_RECOVER_1 && recoveryCount == 0;
+    end
+
 
 
 endmodule

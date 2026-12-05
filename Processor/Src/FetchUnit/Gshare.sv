@@ -40,7 +40,7 @@ module Gshare(
         ) counterArray (
             .clk(port.clk), .we(bankWE), .rwa(bankAddr), .wv(writeRow), .rv(bankRow[b])
         );
-        // Keep the raw counters before selecting the bank output.
+        // Keep the raw entries before selecting the bank output.
         always_ff @(posedge port.clk) begin
             if (port.capturePredRows)
                 regBankRow[b] <= bankRow[b];
@@ -72,16 +72,16 @@ module Gshare(
             resetBankAddr <= BankIndexPath'((resetBankAddr + 1) % BANK_ENTRY_NUM);
     end
 
-    PHT_EntryPath counters[FETCH_WIDTH];
+    PHT_EntryPath entries[FETCH_WIDTH];
     logic brPredTaken[FETCH_WIDTH];
     always_comb begin
-        // Each counter maps directly to its instruction offset in the fetch group.
+        // Each entry maps directly to its instruction offset in the fetch group.
         for (int groupOffset = 0; groupOffset < FETCH_WIDTH; groupOffset++) begin
-            counters[groupOffset] = port.brLookupValid ? readRow[groupOffset] : '0;
-            brPredTaken[groupOffset] = counters[groupOffset][PHT_ENTRY_WIDTH-1];
+            entries[groupOffset] = port.brLookupValid ? readRow[groupOffset] : PHT_STRONG_NOT_TAKEN;
+            brPredTaken[groupOffset] = entries[groupOffset].pred;
         end
         port.brPredTaken = brPredTaken;
-        port.phtPrevValue = counters;
+        port.phtPrevValue = entries;
     end
 
     typedef struct packed {
@@ -100,14 +100,14 @@ module Gshare(
 
     always_comb begin
         for (int i = 0; i < INT_ISSUE_WIDTH; i++) begin
-            queueIn[i].index = ToPHT_TrainingIndex(port.brResult[i].brLookup.ctx, port.brResult[i].brAddr);
+            queueIn[i].index = ToPHT_TrainingIndex(port.brResult[i].groupPred.brLookup.ctx, port.brResult[i].brAddr);
             queueIn[i].taken = port.brResult[i].execTaken;
-            // Skip reinforcement of a counter already saturated at prediction time.
-            updateValid[i] = port.brResult[i].valid && port.brResult[i].brLookup.valid &&
+            // Skip reinforcement of a prediction that was already strong at lookup.
+            updateValid[i] = port.brResult[i].valid && port.brResult[i].groupPred.brLookup.valid &&
                              port.brResult[i].brType == BTB_COND &&
                              (port.brResult[i].btbHit || port.brResult[i].execTaken) &&
-                             (port.brResult[i].execTaken ? port.brResult[i].phtPrevValue != PHT_ENTRY_MAX
-                                                         : port.brResult[i].phtPrevValue != '0);
+                             (!port.brResult[i].phtPrevValue.hysteresis ||
+                              port.brResult[i].phtPrevValue.pred != port.brResult[i].execTaken);
         end
     end
 
@@ -132,13 +132,9 @@ module Gshare(
         writeRow = trainingRow;
         for (int i = 0; i < FETCH_WIDTH; i++) begin
             if (port.rst)
-                writeRow[i] = PHT_EntryPath'(PHT_ENTRY_MAX / 2 + 1);
-            else if (update.index % FETCH_WIDTH == i) begin
-                if (update.taken && trainingRow[i] != PHT_ENTRY_MAX)
-                    writeRow[i] = trainingRow[i] + 1'b1;
-                else if (!update.taken && trainingRow[i] != 0)
-                    writeRow[i] = trainingRow[i] - 1'b1;
-            end
+                writeRow[i] = PHT_WEAK_TAKEN;
+            else if (update.index % FETCH_WIDTH == i)
+                writeRow[i] = UpdatePHT_Entry(trainingRow[i], update.taken);
         end
     end
 

@@ -64,6 +64,7 @@ interface DebugIF( input logic clk, rst );
     logic recover, toRecoveryPhase;
     ActiveListIndexPath activeListHeadPtr;
     ActiveListCountPath activeListCount;
+    ActiveListDebugRegister [ ACTIVE_LIST_ENTRY_NUM-1:0 ] activeList;
     
     // debugRegisterの入力となる信号群
     // パイプラインコントローラからデータを集める
@@ -122,6 +123,7 @@ interface DebugIF( input logic clk, rst );
         toRecoveryPhase,
         activeListHeadPtr,
         activeListCount,
+        activeList,
         lastCommittedPC,
         ifStagePipeCtrl,
         pdStagePipeCtrl,
@@ -164,6 +166,7 @@ interface DebugIF( input logic clk, rst );
     
     modport ActiveList (
     output
+        activeList,
         activeListHeadPtr,
         activeListCount
     );

@@ -102,8 +102,7 @@ module ComplexIntegerRegisterWriteStage(
             alWriteData[i].loadQueuePtr = iqData[i].loadQueueRecoveryPtr;
             alWriteData[i].storeQueuePtr = iqData[i].storeQueueRecoveryPtr;
             alWriteData[i].ptr = iqData[i].activeListPtr;
-            alWriteData[i].pc = iqData[i].pc;
-            alWriteData[i].dataAddr = '0;
+            alWriteData[i].resultAddr = '0;
             alWriteData[i].predCtx = '0;
             alWriteData[i].isBranch = FALSE;
             alWriteData[i].isStore = FALSE;

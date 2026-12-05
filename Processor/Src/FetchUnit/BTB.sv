@@ -111,14 +111,14 @@ module BTB(
 
     always_comb begin
         for (int i = 0; i < INT_ISSUE_WIDTH; i++) begin
-            queueIn[i].setIndex = BranchContextBTB_Set(port.brResult[i].brLookup.ctx);
+            queueIn[i].setIndex = BranchContextBTB_Set(port.brResult[i].groupPred.brLookup.ctx);
             queueIn[i].entry.tag = ToBTB_Tag(port.brResult[i].brAddr);
             queueIn[i].entry.data = ToBTB_Addr(port.brResult[i].nextAddr);
             queueIn[i].entry.brType = port.brResult[i].brType;
             queueIn[i].hit = port.brResult[i].btbHit;
             queueIn[i].hitWay = port.brResult[i].btbHitWay;
             updateValid[i] = port.brResult[i].valid && port.brResult[i].execTaken &&
-                             port.brResult[i].brLookup.valid && !port.brResult[i].btbEntryCorrect;
+                             port.brResult[i].groupPred.brLookup.valid && !port.brResult[i].btbEntryCorrect;
         end
     end
 
