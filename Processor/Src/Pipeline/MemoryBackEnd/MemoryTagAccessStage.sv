@@ -163,6 +163,10 @@ module MemoryTagAccessStage(
     logic cacheReadHit[LOAD_ISSUE_WIDTH];
     logic atomicAccessAllowed[LOAD_ISSUE_WIDTH];
     logic storeForwardMiss[LOAD_ISSUE_WIDTH];
+    // Keep the logical read event visible in simulation independently of the LSQ.
+`ifdef RSD_FUNCTIONAL_SIMULATION
+    logic debugLoadExecuted[LOAD_ISSUE_WIDTH];
+`endif
     logic isLoadIO  [LOAD_ISSUE_WIDTH];
     MemoryAccessStageRegPath ldNextStage[LOAD_ISSUE_WIDTH];
     MemIssueQueueEntry ldRecordData[LOAD_ISSUE_WIDTH];  // for ReplayQueue
@@ -198,14 +202,18 @@ module MemoryTagAccessStage(
             isSerialized[i] = ldIqData[i].serialized;
             isLoadIO[i] = isLoad[i] && ldPipeReg[i].memMapType == MMT_IO;
 
-            // Record an MMIO load only on its serialized, aligned execution.
-            // For AMOs, only the first (memory read) phase updates the load queue.
+            // ZAAMO and serialized MMIO cannot encounter an older store.
+            // Their cache/device reads use separate request paths.
+            loadStoreUnit.executeLoad[i] = ldUpdate[i] && isLoad[i] &&
+                ldPipeReg[i].memMapType == MMT_MEMORY;
+`ifdef RSD_FUNCTIONAL_SIMULATION
             if (isLoadIO[i])
-                loadStoreUnit.executeLoad[i] = ldUpdate[i] && isSerialized[i]
-                    && !IsMisalignedAddress(ldPipeReg[i].addrOut, ldIqData[i].memOpInfo.memAccessMode.size);
+                debugLoadExecuted[i] = ldUpdate[i] && isSerialized[i] &&
+                    !IsMisalignedAddress(ldPipeReg[i].addrOut, ldIqData[i].memOpInfo.memAccessMode.size);
             else
-                loadStoreUnit.executeLoad[i] = ldUpdate[i] && ldPipeReg[i].memMapType == MMT_MEMORY &&
+                debugLoadExecuted[i] = ldUpdate[i] && ldPipeReg[i].memMapType == MMT_MEMORY &&
                     (isLoad[i] || amoRead[i]);
+`endif
             loadStoreUnit.executedLoadAddr[i] = ldPipeReg[i].phyAddrOut;
             loadStoreUnit.executedLoadMemMapType[i] = ldPipeReg[i].memMapType;
             loadStoreUnit.executedLoadMDT_Index[i] = ldIqData[i].mdtIndex;
@@ -415,9 +423,9 @@ module MemoryTagAccessStage(
                 ldPipeReg[i].memMapType != MMT_ILLEGAL &&
                 !IsMisalignedAddress(ldPipeReg[i].addrOut, ldIqData[i].memOpInfo.memAccessMode.size);
 
-            // An LR establishes its reservation only after a successful memory read.
-            if (i == 0 && isLoad[i] && ldIqData[i].memOpInfo.isZalrsc && atomicAccessAllowed[i] &&
-                cacheReadHit[i]) begin
+            // Rename drains older stores, so LR obtains its value from the cache or MSHR.
+            if (i == 0 && isLoad[i] && ldIqData[i].memOpInfo.isZalrsc &&
+                atomicAccessAllowed[i] && cacheReadHit[i]) begin
                 updateIsReservedByLR = TRUE;
                 lastIsReserved = TRUE;
                 lastReservedAddr = ldPipeReg[i].phyAddrOut;
@@ -668,7 +676,7 @@ module MemoryTagAccessStage(
 
         `ifdef RSD_MARCH_UNIFIED_LDST_MEM_PIPE
             for (int i = 0; i < MEM_ISSUE_WIDTH; i++) begin
-                debug.mtReg[i].executeLoad = isLoad[i] ? loadStoreUnit.executeLoad[i] : FALSE;
+                debug.mtReg[i].executeLoad = isLoad[i] ? debugLoadExecuted[i] : FALSE;
                 debug.mtReg[i].executedLoadAddr  = loadStoreUnit.executedLoadAddr[i];
                 debug.mtReg[i].mshrAllocated = ldMSHR_Allocated[i] && ldUpdate[i] && isLoad[i];
                 debug.mtReg[i].mshrHit = ldMSHR_Hit[i] && ldUpdate[i] && isLoad[i];
@@ -682,7 +690,7 @@ module MemoryTagAccessStage(
 
         `else
             for (int i = 0; i < LOAD_ISSUE_WIDTH; i++) begin
-                debug.mtReg[i].executeLoad       = loadStoreUnit.executeLoad[i];
+                debug.mtReg[i].executeLoad       = debugLoadExecuted[i];
                 debug.mtReg[i].executedLoadAddr  = loadStoreUnit.executedLoadAddr[i];
                 debug.mtReg[i].mshrAllocated = ldMSHR_Allocated[i] && ldUpdate[i] && isLoad[i];
                 debug.mtReg[i].mshrHit = ldMSHR_Hit[i] && ldUpdate[i] && isLoad[i];
@@ -704,10 +712,6 @@ module MemoryTagAccessStage(
 `ifndef RSD_SYNTHESIS
     for (genvar i = 0; i < LOAD_ISSUE_WIDTH; i++) begin : CheckLoadAccess
         always @(posedge port.clk) begin
-            if (!port.rst && ldUpdate[i] && amoRead[i]) begin
-                assert (!loadStoreUnit.storeLoadForwarded[i])
-                    else $fatal(1, "ZAAMO read found an older store after SQ drain");
-            end
             if (!port.rst && ldUpdate[i] && ldPipeReg[i].regValid && ldPipeReg[i].memMapType != MMT_MEMORY) begin
                 assert (!ldIqData[i].hasAllocatedMSHR && !loadStoreUnit.loadHasAllocatedMSHR[i])
                     else $fatal(1, "Non-memory access bypassed a newly allocated or replay-owned MSHR");

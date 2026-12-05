@@ -63,8 +63,8 @@ output
     end
 
     always_comb begin
-        // Drain older stores before a ZAAMO reads through the cache.
-        // Ordinary loads are serialized on MMIO refetch. LR is serialized at decode.
+        // LR and ZAAMO read through the cache after older stores drain.
+        // Ordinary loads are serialized on MMIO refetch.
         waitForStoreQueue = opInfo[0].mopType == MOP_TYPE_MEM &&
             (opInfo[0].mopSubType.memType == MEM_MOP_TYPE_FENCE ||
              opInfo[0].mopSubType.memType == MEM_MOP_TYPE_ZAAMO ||
@@ -211,6 +211,18 @@ module RenameStage(
         valid,
         serialize
     );
+
+`ifndef RSD_SYNTHESIS
+    for (genvar i = 0; i < RENAME_WIDTH; i++) begin : CheckSerializedRead
+        always @(posedge port.clk) begin
+            if (!port.rst && update[i] &&
+                (pipeReg[i].isZaamo || (pipeReg[i].isLoad && opInfo[i].serialized))) begin
+                assert (storeQueueEmpty)
+                    else $fatal(1, "Serialized read renamed before older stores drained");
+            end
+        end
+    end
+`endif
 
     FetchGroupEntryPath fetchGroupEntry;
     logic isEnv[RENAME_WIDTH];
