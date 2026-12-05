@@ -38,13 +38,6 @@ module StoreQueue(
     // Signals
     //
 
-    // The content of the head of a SQ.
-    StoreQueueAddrEntry headAddrEntry;
-    StoreQueueDataEntry headDataEntry;
-
-    // The pointer of released entry.
-    StoreQueueIndexPath releasedStoreQueuePtr;
-
     // The head/tail pointers of a store queue.
     StoreQueueIndexPath headPtr;
     StoreQueueIndexPath tailPtr;
@@ -99,9 +92,6 @@ module StoreQueue(
     // SQ's address and data storage.
     //
 
-    // The address part of a SQ.
-    StoreQueueAddrEntry storeQueue[STORE_QUEUE_ENTRY_NUM-1:0];
-
     logic  executeStore[STORE_ISSUE_WIDTH];
     LSQ_BlockAddrPath executedStoreAddr[STORE_ISSUE_WIDTH];
     LSQ_BlockWordEnablePath executedStoreWordWE[STORE_ISSUE_WIDTH];
@@ -109,6 +99,32 @@ module StoreQueue(
     logic executedStoreCondEnabled[STORE_ISSUE_WIDTH];
     logic executedStoreRegValid[STORE_ISSUE_WIDTH];
     StoreQueueIndexPath executedStoreQueuePtrByStore[STORE_ISSUE_WIDTH];
+
+    always_comb begin
+        // Pick store execution results.
+        for (int i = 0; i < STORE_ISSUE_WIDTH; i++) begin
+            executeStore[i] = port.executeStore[i];
+            executedStoreAddr[i] =
+                LSQ_ToBlockAddr(port.executedStoreAddr[i]);
+            executedStoreCondEnabled[i] = port.executedStoreCondEnabled[i];
+            executedStoreRegValid[i] = port.executedStoreRegValid[i];
+            executedStoreQueuePtrByStore[i] = port.executedStoreQueuePtrByStore[i];
+
+            executedStoreWordWE[i] =
+                LSQ_ToBlockWordEnable(
+                    port.executedStoreAddr[i],
+                    port.executedStoreMemAccessMode[i]
+                );
+            executedStoreByteWE[i] =
+                LSQ_ToWordByteEnable(
+                    port.executedStoreAddr[i],
+                    port.executedStoreMemAccessMode[i]
+                );
+        end
+    end
+
+    // The address part of a SQ.
+    StoreQueueAddrEntry storeQueue[STORE_QUEUE_ENTRY_NUM-1:0];
 
     always_ff @(posedge port.clk) begin
         if(port.rst) begin
@@ -138,84 +154,11 @@ module StoreQueue(
         end
     end
 
-    always_comb begin
-        // Pick store execution results.
-        for (int i = 0; i < STORE_ISSUE_WIDTH; i++) begin
-            executeStore[i] = port.executeStore[i];
-            executedStoreAddr[i] =
-                LSQ_ToBlockAddr(port.executedStoreAddr[i]);
-            executedStoreCondEnabled[i] = port.executedStoreCondEnabled[i];
-            executedStoreRegValid[i] = port.executedStoreRegValid[i];
-            executedStoreQueuePtrByStore[i] = port.executedStoreQueuePtrByStore[i];
-
-            executedStoreWordWE[i] =
-                LSQ_ToBlockWordEnable(
-                    port.executedStoreAddr[i],
-                    port.executedStoreMemAccessMode[i]
-                );
-            executedStoreByteWE[i] =
-                LSQ_ToWordByteEnable(
-                    port.executedStoreAddr[i],
-                    port.executedStoreMemAccessMode[i]
-                );
-        end
-    end
-
-
-
-    // Forwarding from a store queue.
-    StoreQueueDataEntry forwardedDataEntry[LOAD_ISSUE_WIDTH];
-    LSQ_BlockWordEnablePath executedLoadWordRE[LOAD_ISSUE_WIDTH];
-    LSQ_WordByteEnablePath executedLoadByteRE[LOAD_ISSUE_WIDTH];
-
-    // A picker of forwarded entries.
-    StoreQueueOneHotPath addrMatch[LOAD_ISSUE_WIDTH];
-    StoreQueueIndexPath pickedPtr[LOAD_ISSUE_WIDTH];
-    logic picked[LOAD_ISSUE_WIDTH];
-    StoreQueueIndexPath executedStoreQueuePtrByLoad[LOAD_ISSUE_WIDTH];
-
-    generate
-        for(genvar i = 0; i < LOAD_ISSUE_WIDTH; i++) begin
-            CircularRangePicker #(
-                .ENTRY_NUM( STORE_QUEUE_ENTRY_NUM )
-            ) picker(
-                .headPtr(headPtr),
-                .tailPtr(executedStoreQueuePtrByLoad[i]),
-                .request(addrMatch[i]),
-                .grantPtr(pickedPtr[i]),
-                .picked(picked[i])
-            );
-        end
-    endgenerate
-
-    always_comb begin
-        for (int i = 0; i < LOAD_ISSUE_WIDTH; i++) begin
-            executedStoreQueuePtrByLoad[i] = port.executedStoreQueuePtrByLoad[i];
-        end
-    end
-
-
     // The data part of the SQ.
-    StoreQueueIndexPath sqReadPtr[LOAD_ISSUE_WIDTH + 1];  // +1 for commit.
-    StoreQueueDataEntry sqReadData[LOAD_ISSUE_WIDTH + 1];
     logic sqWE[STORE_ISSUE_WIDTH];
     StoreQueueDataEntry sqWriteData[STORE_ISSUE_WIDTH];
 
     LSQ_BlockDataPath sqWriteStoreData[STORE_ISSUE_WIDTH];
-
-    DistributedMultiPortRAM #(
-        .ENTRY_NUM( STORE_QUEUE_ENTRY_NUM ),
-        .ENTRY_BIT_SIZE( $bits(StoreQueueDataEntry) ),
-        .READ_NUM(LOAD_ISSUE_WIDTH + 1),    // +1 for commit.
-        .WRITE_NUM(STORE_ISSUE_WIDTH)
-    ) storeQueueData (
-        .clk(port.clk),
-        .we(sqWE),
-        .wa(executedStoreQueuePtrByStore),
-        .wv(sqWriteData),
-        .ra(sqReadPtr),
-        .rv(sqReadData)
-    );
 
     // Write
     always_comb begin
@@ -235,6 +178,61 @@ module StoreQueue(
             sqWriteData[i].byteWE = executedStoreByteWE[i];
         end
     end
+
+    // A picker of forwarded entries.
+    StoreQueueOneHotPath addrMatch[LOAD_ISSUE_WIDTH];
+    StoreQueueIndexPath pickedPtr[LOAD_ISSUE_WIDTH];
+    logic picked[LOAD_ISSUE_WIDTH];
+    StoreQueueIndexPath executedStoreQueuePtrByLoad[LOAD_ISSUE_WIDTH];
+
+    always_comb begin
+        for (int i = 0; i < LOAD_ISSUE_WIDTH; i++) begin
+            executedStoreQueuePtrByLoad[i] = port.executedStoreQueuePtrByLoad[i];
+        end
+    end
+
+    generate
+        for(genvar i = 0; i < LOAD_ISSUE_WIDTH; i++) begin
+            CircularRangePicker #(
+                .ENTRY_NUM( STORE_QUEUE_ENTRY_NUM )
+            ) picker(
+                .headPtr(headPtr),
+                .tailPtr(executedStoreQueuePtrByLoad[i]),
+                .request(addrMatch[i]),
+                .grantPtr(pickedPtr[i]),
+                .picked(picked[i])
+            );
+        end
+    endgenerate
+
+    StoreQueueIndexPath sqReadPtr[LOAD_ISSUE_WIDTH + 1];  // +1 for commit.
+    StoreQueueDataEntry sqReadData[LOAD_ISSUE_WIDTH + 1];
+
+    DistributedMultiPortRAM #(
+        .ENTRY_NUM( STORE_QUEUE_ENTRY_NUM ),
+        .ENTRY_BIT_SIZE( $bits(StoreQueueDataEntry) ),
+        .READ_NUM(LOAD_ISSUE_WIDTH + 1),    // +1 for commit.
+        .WRITE_NUM(STORE_ISSUE_WIDTH)
+    ) storeQueueData (
+        .clk(port.clk),
+        .we(sqWE),
+        .wa(executedStoreQueuePtrByStore),
+        .wv(sqWriteData),
+        .ra(sqReadPtr),
+        .rv(sqReadData)
+    );
+
+    // The content of the head of a SQ.
+    StoreQueueAddrEntry headAddrEntry;
+    StoreQueueDataEntry headDataEntry;
+
+    // The pointer of released entry.
+    StoreQueueIndexPath releasedStoreQueuePtr;
+
+    // Forwarding from a store queue.
+    StoreQueueDataEntry forwardedDataEntry[LOAD_ISSUE_WIDTH];
+    LSQ_BlockWordEnablePath executedLoadWordRE[LOAD_ISSUE_WIDTH];
+    LSQ_WordByteEnablePath executedLoadByteRE[LOAD_ISSUE_WIDTH];
 
     // Store-Load Forwarding
     logic storeLoadForwarded [ LOAD_ISSUE_WIDTH ];
