@@ -417,7 +417,7 @@ module MemoryTagAccessStage(
 
             // An LR establishes its reservation only after a successful memory read.
             if (i == 0 && isLoad[i] && ldIqData[i].memOpInfo.isZalrsc && atomicAccessAllowed[i] &&
-                (loadForwarded[i] ? !loadStoreUnit.forwardMiss[i] : cacheReadHit[i])) begin
+                cacheReadHit[i]) begin
                 updateIsReservedByLR = TRUE;
                 lastIsReserved = TRUE;
                 lastReservedAddr = ldPipeReg[i].phyAddrOut;
