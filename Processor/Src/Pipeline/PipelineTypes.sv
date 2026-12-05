@@ -121,6 +121,9 @@ typedef struct packed // RenameStageRegPath
 
     logic    valid;     // Valid flag. If this is 0, this op is treated as NOP.
     OpInfo   opInfo;    // Decoded micro op.
+    logic    isLoad;
+    logic    isStore;
+    logic    isZaamo;
     PC_Path pc;
     DecodedBranchPredPath bPred;
     ELP_State_Type elp;
@@ -155,13 +158,6 @@ typedef struct packed // DispatchStageRegPath
 `endif
     PRegNumPath phyDstRegNum;
     PRegNumPath phyPrevDstRegNum;  // For releasing a register.
-
-    // Source pointer for a matrix scheduler.
-    IssueQueueIndexPath srcIssueQueuePtrRegA;
-    IssueQueueIndexPath srcIssueQueuePtrRegB;
-`ifdef RSD_MARCH_FP_PIPE
-    IssueQueueIndexPath srcIssueQueuePtrRegC;
-`endif
 
     IssueQueueIndexPath issueQueuePtr;
     ActiveListIndexPath activeListPtr;

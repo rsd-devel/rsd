@@ -87,13 +87,13 @@ module StoreQueue(
         push = pushCount > 0;
 
         port.storeQueueCount = curCount;
+        // Keep one slot empty so the tail cannot catch the head on allocation.
         port.storeQueueAllocatable =
-            (curCount <= STORE_QUEUE_ENTRY_NUM - RENAME_WIDTH - 1) ? TRUE : FALSE;
+            curCount + port.storeQueueRequestCount < STORE_QUEUE_ENTRY_NUM;
         port.storeQueueEmpty = curCount == 0;
 
         recovery.storeQueueHeadPtr = headPtr;
     end
-
 
     //
     // SQ's address and data storage.

@@ -18,6 +18,8 @@ module TestDecodeStage;
     localparam ELP_State_Type EXPECTED_ELP = CFI_ENABLED ? LP_EXPECTED : LP_NOT_EXPECTED;
     localparam IntMicroOpSubType LPAD_OP_TYPE = CFI_ENABLED ? INT_MOP_TYPE_LPL_CHECK : INT_MOP_TYPE_ALU;
     localparam InsnPath NOP = 32'h00000013;
+    localparam InsnPath LW = 32'h0000a183; // lw x3, 0(x1)
+    localparam InsnPath SW = 32'h0030a023; // sw x3, 0(x1)
     localparam InsnPath LPAD = 32'h00000017;
     localparam InsnPath JALR = 32'h00050067; // jalr x0, x10, 0
     localparam InsnPath CALL = 32'h004000ef; // jal ra, +4
@@ -155,10 +157,21 @@ module TestDecodeStage;
         #1;
     endtask
 
+    task CheckMemoryClass(input RenameLaneMask loads, stores, atomics, input string description);
+        for (int i = 0; i < DECODE_WIDTH; i++) begin
+            Check((port.nextStage[i].valid && port.nextStage[i].isLoad) === loads[i] &&
+                  (port.nextStage[i].valid && port.nextStage[i].isStore) === stores[i] &&
+                  (port.nextStage[i].valid && port.nextStage[i].isZaamo) === atomics[i],
+                  $sformatf("%s (lane %0d)", description, i));
+        end
+    endtask
+
     task CheckEnv(input ENV_Code expected, input string description);
         Check(port.nextStage[0].valid &&
               port.nextStage[0].opInfo.mopType == MOP_TYPE_MEM &&
               port.nextStage[0].opInfo.mopSubType.memType == MEM_MOP_TYPE_ENV &&
+              !port.nextStage[0].isLoad && !port.nextStage[0].isStore &&
+              !port.nextStage[0].isZaamo &&
               port.nextStage[0].opInfo.operand.systemOp.envCode == expected &&
               port.nextStage[0].opInfo.serialized &&
               port.nextStage[0].elp == EXPECTED_ELP, description);
@@ -220,8 +233,8 @@ module TestDecodeStage;
         logic legal;
         MicroOpType expectedType;
 
-        if (DECODE_WIDTH != 2)
-            $fatal(1, "DecodeStage test requires two decode lanes");
+        if (DECODE_WIDTH < 2)
+            $fatal(1, "DecodeStage test requires at least two decode lanes");
 
         Reset();
         // Sweep fixed fields as well as reserved values; valid encodings must survive.
@@ -550,6 +563,55 @@ module TestDecodeStage;
         Check(port.elpState === LP_NOT_EXPECTED, "completed split bundle records its final ELP");
 
         Reset();
+        for (int i = 0; i < DECODE_WIDTH; i++) begin
+            insn[i] = LW;
+            inputValid[i] = TRUE;
+        end
+        Tick();
+        CheckMemoryClass('1, '0, 0, "all lanes request the LQ");
+        for (int i = 0; i < DECODE_WIDTH; i++)
+            insn[i] = SW;
+        Tick();
+        CheckMemoryClass('0, '1, 0, "all lanes request the SQ");
+
+`ifdef RSD_MARCH_FP_PIPE
+        LoadBundle(32'h0000a187, 32'h0030a027, TRUE); // flw f3, 0(x1); fsw f3, 0(x1)
+        CheckMemoryClass(1, 2, 0, "FLW and FSW use the load and store classes");
+`endif
+        LoadBundle(LW, SW, TRUE);
+        externalStall = TRUE;
+        Tick();
+        CheckMemoryClass(1, 2, 0, "held load and store use their respective queues");
+        clear = TRUE;
+        #1;
+        CheckMemoryClass(0, 0, 0, "cleared bundle has no queue demand");
+        Check(!port.nextStage[0].valid && port.nextStage[0].isLoad &&
+              !port.nextStage[0].isStore && !port.nextStage[0].isZaamo &&
+              !port.nextStage[1].valid && !port.nextStage[1].isLoad &&
+              port.nextStage[1].isStore && !port.nextStage[1].isZaamo,
+              "clear preserves the classification on invalid load and store lanes");
+        Reset();
+        LoadBundle(LW, SW, FALSE);
+        CheckMemoryClass(1, 0, 0, "invalid store does not request an SQ entry");
+        LoadBundle(JAL, SW, TRUE);
+        CheckMemoryClass(0, 0, 0, "redirected store does not request an SQ entry");
+        Recover(LP_EXPECTED, FALSE);
+        LoadBundle(LW, NOP, FALSE);
+        if (CFI_ENABLED)
+            CheckEnv(ENV_LPAD_FAIL, "landing-pad fault replaces its load before classification");
+        else
+            CheckMemoryClass(1, 0, 0, "load keeps its class with landing-pad checking disabled");
+        Reset();
+        LoadBundle(LW, 32'h0020a1af, TRUE);
+        CheckMemoryClass(1, 0, 0, "deferred AMO does not reserve with the preceding load");
+        Tick();
+        CheckMemoryClass(0, 0, 1, "deferred AMO is classified as Zaamo when picked");
+
+        Reset();
+        LoadBundle(32'h1000a1af, NOP, FALSE); // lr.w x3, (x1)
+        CheckMemoryClass(1, 0, 0, "LR requests only the LQ");
+        LoadBundle(32'h1820a1af, NOP, FALSE); // sc.w x3, x2, (x1)
+        CheckMemoryClass(0, 1, 0, "SC requests only the SQ");
         LoadBundle(32'h0020a1af, NOP, FALSE); // amoadd.w x3, x2, (x1)
         Check(port.nextStage[0].valid && port.nextStage[0].nextELP === LP_NOT_EXPECTED,
               "A-extension emit helper initializes ELP");

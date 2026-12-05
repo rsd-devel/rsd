@@ -442,6 +442,13 @@ module DecodeStage(
             orgPickedInsnLane = ToInsnLane(mopPickedIndex[i]);
         
             nextStage[i].opInfo = microOps[ mopPickedIndex[i] ];
+            // Classify the selected micro-op after any landing-pad exception substitution.
+            nextStage[i].isLoad = nextStage[i].opInfo.mopType == MOP_TYPE_MEM &&
+                nextStage[i].opInfo.mopSubType.memType == MEM_MOP_TYPE_LOAD;
+            nextStage[i].isStore = nextStage[i].opInfo.mopType == MOP_TYPE_MEM &&
+                nextStage[i].opInfo.mopSubType.memType == MEM_MOP_TYPE_STORE;
+            nextStage[i].isZaamo = nextStage[i].opInfo.mopType == MOP_TYPE_MEM &&
+                nextStage[i].opInfo.mopSubType.memType == MEM_MOP_TYPE_ZAAMO;
 
             nextStage[i].valid = insnValidOut[orgPickedInsnLane] && mopPicked[i] && !clear;
             nextStage[i].pc = pipeReg[orgPickedInsnLane].pc;

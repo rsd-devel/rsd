@@ -21,6 +21,8 @@ interface LoadStoreUnitIF( input logic clk, rst, rstStart );
     logic allocatable;
     logic loadQueueAllocatable;
     logic storeQueueAllocatable;
+    RenameLaneCountPath loadQueueRequestCount;
+    RenameLaneCountPath storeQueueRequestCount;
     logic allocateLoadQueue [ RENAME_WIDTH ];
     logic allocateStoreQueue [ RENAME_WIDTH ];
     LoadQueueIndexPath allocatedLoadQueuePtr [ RENAME_WIDTH ];
@@ -170,6 +172,7 @@ interface LoadStoreUnitIF( input logic clk, rst, rstStart );
     input
         clk,
         rst,
+        loadQueueRequestCount,
         allocateLoadQueue,
         executeLoad,
         executedLoadQueuePtrByLoad,
@@ -194,6 +197,7 @@ interface LoadStoreUnitIF( input logic clk, rst, rstStart );
     input
         clk,
         rst,
+        storeQueueRequestCount,
         allocateStoreQueue,
         executeLoad,
         executedLoadAddr,
@@ -288,6 +292,8 @@ interface LoadStoreUnitIF( input logic clk, rst, rstStart );
         allocatedStoreQueuePtr,
         storeQueueEmpty,
     output
+        loadQueueRequestCount,
+        storeQueueRequestCount,
         allocateLoadQueue,
         allocateStoreQueue
     );

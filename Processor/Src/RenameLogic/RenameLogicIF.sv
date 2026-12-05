@@ -8,7 +8,6 @@
 
 import BasicTypes::*;
 import RenameLogicTypes::*;
-import SchedulerTypes::*;
 import ActiveListIndexTypes::*;
 
 
@@ -60,23 +59,6 @@ interface RenameLogicIF( input logic clk, rst, rstStart );
     PRegNumPath retRMT_ReadReg_PhyRegNum[RENAME_WIDTH];
     LRegNumPath retRMT_ReadReg_LogRegNum[RENAME_WIDTH];
 
-    // WAT control signals, which are generated in RenameLogic.
-    logic [RENAME_WIDTH-1 : 0] watWriteRegFromPipeReg;
-    IssueQueueIndexPath  watWriteIssueQueuePtrFromPipeReg[ RENAME_WIDTH ];
-    IssueQueueIndexPath srcIssueQueuePtrRegA[ RENAME_WIDTH ];
-    IssueQueueIndexPath srcIssueQueuePtrRegB[ RENAME_WIDTH ];
-`ifdef RSD_MARCH_FP_PIPE
-    IssueQueueIndexPath srcIssueQueuePtrRegC[ RENAME_WIDTH ];
-`endif
-
-    // For Recover WAT from Activelist
-    IssueQueueIndexPath prevDependIssueQueuePtr[ RENAME_WIDTH ];
-
-    // Write port for WAT
-    logic watWriteReg[ COMMIT_WIDTH ];
-    LRegNumPath watWriteLogRegNum[ COMMIT_WIDTH ];
-    IssueQueueIndexPath  watWriteIssueQueuePtr[ COMMIT_WIDTH ];
-
     // Commitment/recovery
     logic commit;
     CommitLaneCountPath commitNum;
@@ -94,18 +76,13 @@ interface RenameLogicIF( input logic clk, rst, rstStart );
         phyReleasedReg,
         retRMT_ReadReg_PhyRegNum,
         logDstReg,
-        watWriteRegFromPipeReg,
-        watWriteIssueQueuePtrFromPipeReg,
     output
         allocatable,
         phyDstReg,
         retRMT_ReadReg_LogRegNum,
         rmtWriteReg,
         rmtWriteReg_PhyRegNum,
-        rmtWriteReg_LogRegNum,
-        watWriteReg,
-        watWriteLogRegNum,
-        watWriteIssueQueuePtr
+        rmtWriteReg_LogRegNum
     );
 
     modport RenameStage(
@@ -117,13 +94,7 @@ interface RenameLogicIF( input logic clk, rst, rstStart );
 `endif
         phyDstReg,
         phyPrevDstReg,
-        srcIssueQueuePtrRegA,
-        srcIssueQueuePtrRegB,
-`ifdef RSD_MARCH_FP_PIPE
-        srcIssueQueuePtrRegC,
-`endif
         allocatable,
-        prevDependIssueQueuePtr,
     output
         logSrcRegA,
         logSrcRegB,
@@ -137,9 +108,7 @@ interface RenameLogicIF( input logic clk, rst, rstStart );
 `ifdef RSD_MARCH_FP_PIPE
         readRegC,
 `endif
-        writeReg,
-        watWriteRegFromPipeReg,
-        watWriteIssueQueuePtrFromPipeReg
+        writeReg
     );
 
     modport CommitStage(
@@ -188,9 +157,6 @@ interface RenameLogicIF( input logic clk, rst, rstStart );
         rmtWriteReg,
         rmtWriteReg_PhyRegNum,
         rmtWriteReg_LogRegNum,
-        watWriteReg,
-        watWriteLogRegNum,
-        watWriteIssueQueuePtr,
         logSrcRegA,
         logSrcRegB,
 `ifdef RSD_MARCH_FP_PIPE
@@ -203,13 +169,7 @@ interface RenameLogicIF( input logic clk, rst, rstStart );
 `ifdef RSD_MARCH_FP_PIPE
         phySrcRegC,
 `endif
-        phyPrevDstReg,
-        srcIssueQueuePtrRegA,
-        srcIssueQueuePtrRegB,
-`ifdef RSD_MARCH_FP_PIPE
-        srcIssueQueuePtrRegC,
-`endif
-        prevDependIssueQueuePtr
+        phyPrevDstReg
     );
 
 endinterface : RenameLogicIF

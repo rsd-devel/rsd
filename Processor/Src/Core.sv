@@ -150,7 +150,7 @@ output
         RenameLogic renameLogic( renameLogicIF, activeListIF, recoveryManagerIF );
         RenameLogicCommitter renameLogicCommitter( renameLogicIF, activeListIF, recoveryManagerIF );
         ActiveList activeList( activeListIF, recoveryManagerIF, ctrlIF, debugIF );
-        RMT rmt_wat( renameLogicIF );
+        RMT rmt( renameLogicIF );
         RetirementRMT retirementRMT( renameLogicIF );
         MemoryDependencyPredictor memoryDependencyPredictor( rnStageIF, loadStoreUnitIF );
     
@@ -161,7 +161,6 @@ output
         ReplayQueue replayQueue( schedulerIF, loadStoreUnitIF, mulDivUnitIF, fpDivSqrtUnitIF, cacheFlushManagerIF, recoveryManagerIF, ctrlIF );
         Scheduler scheduler( schedulerIF, wakeupSelectIF, recoveryManagerIF, mulDivUnitIF, fpDivSqrtUnitIF, debugIF );
         WakeupPipelineRegister wakeupPipelineRegister( wakeupSelectIF, recoveryManagerIF );
-        DestinationRAM destinationRAM( wakeupSelectIF );
         WakeupLogic wakeupLogic( wakeupSelectIF );
         SelectLogic selectLogic( wakeupSelectIF, recoveryManagerIF );
 

@@ -17,9 +17,12 @@ module TestDCache;
     localparam DCacheLinePath LINE_A = 64'h01234567_89abcdef;
     localparam DCacheLinePath LINE_B = 64'hfedcba98_76543210;
     localparam DCacheLinePath LINE_C = 64'h11223344_55667788;
-    localparam DCacheLinePath LINE_D = 64'h99aabbcc_ddeeff00;
-    localparam DCacheLinePath MODIFIED_A = 64'hdeadbeef_11aa3344;
-    localparam DCacheLinePath MODIFIED_D = 64'h99aabbcc_ddeeffee;
+    localparam DCacheLinePath LINE_D = {{(DCACHE_LINE_BIT_WIDTH/64 - 1){64'h01234567_89abcdef}},
+                                        64'h99aabbcc_ddeeff00};
+    localparam DataPath LAST_WORD_A = 32'hcafefeed;
+    localparam DCacheLinePath FILLED_A = {LAST_WORD_A, LINE_A[DCACHE_LINE_BIT_WIDTH-DATA_WIDTH-1:0]};
+    localparam DCacheLinePath MODIFIED_A = {FILLED_A[DCACHE_LINE_BIT_WIDTH-1:32], 32'hdeaabeef};
+    localparam DCacheLinePath MODIFIED_D = LINE_D | 'hee;
 
     logic clk, rst, rstStart;
     TestBenchClockGenerator #(
@@ -258,8 +261,8 @@ module TestDCache;
 
     initial begin
         // The replacement sequence and byte masks below exercise the default configuration.
-        assert (DCACHE_WAY_NUM == 2 && DCACHE_LINE_BIT_WIDTH == 64 && DCACHE_LSU_READ_PORT_NUM == 1)
-            else $fatal(1, "This test requires two ways, 64-bit lines, and one load port");
+        assert (DCACHE_WAY_NUM == 2 && DCACHE_LINE_BIT_WIDTH >= 64 && DCACHE_LSU_READ_PORT_NUM == 1)
+            else $fatal(1, "This test requires two ways, at least 64 bits per line, and one load port");
         loadStoreUnitIF.dcReadReq = '{default: FALSE};
         loadStoreUnitIF.dcReadAddr = '{default: '0};
         loadStoreUnitIF.dcReadUncachable = '{default: FALSE};
@@ -287,14 +290,16 @@ module TestDCache;
         @(negedge rst);
         $display("========== Test Start ==========");
 
-        // A store miss merges only enabled bytes; untouched bytes come from memory.
-        Store(ADDR_A, 64'h00000000_11223344, 8'h0f, FALSE, mshrID);
+        // On a store miss, the MSHR must merge the last word and keep the other bytes from memory.
+        Store(PhyAddrPath'(ADDR_A + DCACHE_LINE_BYTE_NUM - DATA_BYTE_WIDTH),
+              {(DCACHE_LINE_BIT_WIDTH/DATA_WIDTH){LAST_WORD_A}},
+              DCacheByteEnablePath'('hf) << (DCACHE_LINE_BYTE_NUM - DATA_BYTE_WIDTH), FALSE, mshrID);
         MemoryAccess(FALSE, ADDR_A, LINE_A, mshrID);
         WaitFree(mshrID);
-        ReadHit(ADDR_A, 64'h01234567_11223344);
-        ReadHit(PhyAddrPath'(ADDR_A + 4), 64'h01234567_11223344);
-        Store(PhyAddrPath'(ADDR_A + 4), 64'hdeadbeef_00000000, 8'hf0, TRUE, mshrID);
-        ReadHit(ADDR_A, 64'hdeadbeef_11223344);
+        ReadHit(ADDR_A, FILLED_A);
+        ReadHit(PhyAddrPath'(ADDR_A + 4), FILLED_A);
+        Store(ADDR_A, 32'hdeadbeef, 8'h0f, TRUE, mshrID);
+        ReadHit(ADDR_A, {FILLED_A[DCACHE_LINE_BIT_WIDTH-1:32], 32'hdeadbeef});
         Store(PhyAddrPath'(ADDR_A + 2), 64'h00000000_00aa0000, 8'h04, TRUE, mshrID);
         ReadHit(ADDR_A, MODIFIED_A);
         Store(ADDR_A, '1, '0, TRUE, mshrID);
@@ -357,7 +362,7 @@ module TestDCache;
 
         CompleteLoad(ADDR_A, MODIFIED_A, mshrID);
         ReadHit(ADDR_A, MODIFIED_A);
-        ReadHit(ADDR_D, 64'h99aabbcc_ddeebbee);
+        ReadHit(ADDR_D, {MODIFIED_D[DCACHE_LINE_BIT_WIDTH-1:16], 16'hbbee});
         if (MSHR_NUM >= 2)
             CheckDeniedLoad();
         repeat (3) begin

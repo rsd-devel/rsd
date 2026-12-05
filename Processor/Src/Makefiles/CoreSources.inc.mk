@@ -135,8 +135,7 @@ CORE_MODULES = \
 	Scheduler/IssueQueue.sv \
 	Scheduler/ReplayQueue.sv \
 	Scheduler/WakeupSelectIF.sv \
-	Scheduler/DestinationRAM.sv \
-	Scheduler/ReadyBitTable.sv \
+	Scheduler/ProducerCAM.sv \
 	Scheduler/Scheduler.sv \
 	Scheduler/SelectLogic.sv \
 	Scheduler/WakeupLogic.sv \

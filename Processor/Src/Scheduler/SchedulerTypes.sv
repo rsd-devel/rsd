@@ -39,22 +39,6 @@ localparam ISSUE_QUEUE_FP_LATENCY      = FP_EXEC_STAGE_DEPTH + 2;
 
 localparam WAKEUP_WIDTH = INT_ISSUE_WIDTH + COMPLEX_ISSUE_WIDTH + MEM_ISSUE_WIDTH + FP_ISSUE_WIDTH;
 
-// --- Issue queue flush count
-// - 例外発生時に、発行キューは例外命令より後方の命令が選択的にフラッシュされる。
-//   その際、フリーリストへのインデックスの返却は専用のポートを介して複数サイクルで行われる。
-//   ISSUE_QUEUE_RESET_CYCLE はそのサイクル数を表す。
-localparam ISSUE_QUEUE_RETURN_INDEX_WIDTH = 2;
-localparam ISSUE_QUEUE_RETURN_INDEX_CYCLE
-    = (ISSUE_QUEUE_ENTRY_NUM-1) / ISSUE_QUEUE_RETURN_INDEX_WIDTH + 1; // 割り算して切り上げ
-localparam ISSUE_QUEUE_RETURN_INDEX_CYCLE_BIT_SIZE
-    = $clog2( ISSUE_QUEUE_RETURN_INDEX_CYCLE );
-
-// --- Issue queue reset count
-localparam ISSUE_QUEUE_RESET_CYCLE
-    = (ISSUE_QUEUE_ENTRY_NUM-1) / (ISSUE_WIDTH+ISSUE_QUEUE_RETURN_INDEX_WIDTH) + 1; // 割り算して切り上げ
-localparam ISSUE_QUEUE_RESET_CYCLE_BIT_SIZE
-    = $clog2( ISSUE_QUEUE_RESET_CYCLE );
-
 
 // Information about the execution of an op.
 typedef enum logic [4:0] // ExecutionState
@@ -118,7 +102,6 @@ typedef struct packed // ActiveListEntry
     // and recovering a RMT.
     PRegNumPath  phyPrevDstRegNum;
 
-    IssueQueueIndexPath prevDependIssueQueuePtr;
     
 } ActiveListEntry;
 
@@ -368,51 +351,16 @@ typedef struct packed // SchedulerEntry
     OpSrc opSrc;
     OpDst opDst;
 
-    // Pointer to producers in an issue queue.
-    IssueQueueIndexPath srcPtrRegA;
-    IssueQueueIndexPath srcPtrRegB;
-`ifdef RSD_MARCH_FP_PIPE
-    IssueQueueIndexPath srcPtrRegC;
-`endif
 } SchedulerEntry;
 
 
-//
-// A register tag for the ready bit table.
-//
-
-// For a physical register.
-typedef struct packed // SchedulerRegTag
-{
+// Physical source and destination tags used by the dispatch-time producer search.
+typedef struct packed {
     PRegNumPath num;
     logic valid;
 } SchedulerRegTag;
 
-//
-// A pointer for a producer matrix.
-//
-
-// For a physical register.
-typedef struct packed // SchedulerRegPtr
-{
-    IssueQueueIndexPath ptr;
-    logic valid;
-} SchedulerRegPtr;
-
-//
-// For the destination operand of an op.
-//
-typedef struct packed // SchedulerDstTag
-{
-    SchedulerRegTag  regTag;
-} SchedulerDstTag;
-
-// For the source operands of an op.
-typedef struct packed // SchedulerSrcTag
-{
-    SchedulerRegTag  [ISSUE_QUEUE_SRC_REG_NUM-1:0] regTag;
-    SchedulerRegPtr  [ISSUE_QUEUE_SRC_REG_NUM-1:0] regPtr;
-} SchedulerSrcTag;
+typedef SchedulerRegTag [ISSUE_QUEUE_SRC_REG_NUM-1:0] SchedulerSrcTag;
 
 // Replay queue
 localparam REPLAY_QUEUE_ENTRY_NUM = CONF_REPLAY_QUEUE_ENTRY_NUM;

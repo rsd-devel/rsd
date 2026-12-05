@@ -24,89 +24,78 @@ module IssueQueue (
     // Issue queue allocator
     //
 
-    // A free list for an issue queue entries.
-    // Both its index and values have the same bit width, because
-    // the sizes of an issue queue and its free list are same.
-    logic releaseEntry [ ISSUE_WIDTH + ISSUE_QUEUE_RETURN_INDEX_WIDTH ];
-    IssueQueueIndexPath releasePtr [ ISSUE_WIDTH + ISSUE_QUEUE_RETURN_INDEX_WIDTH ];
-    IssueQueueCountPath freeListCount;
+    // A slot remains reserved from Rename through wakeup or recovery.
+    IssueQueueOneHotPath freeEntries;
+    IssueQueueOneHotPath nextFreeEntries;
+    IssueQueueOneHotPath allocatedEntries;
+    IssueQueueOneHotPath releasedEntries;
     logic freeListReset;
-    logic [ ISSUE_QUEUE_RESET_CYCLE_BIT_SIZE-1 : 0 ] freeListResetCycleCount;
+    logic nextFreeListReset;
 
     // 選択的フラッシュ検出
     ActiveListIndexPath alPtrReg [ ISSUE_QUEUE_ENTRY_NUM ];  //IssueQueueのActivlistPtrのフィールドを複製したレジスタ
+    IssueQueueOneHotPath flushedProducers;
     logic [ ISSUE_QUEUE_ENTRY_NUM-1:0 ] flush;   //フラッシュされるべきエントリの信号(例外命令AL中で後方にあるエントリ)
-    logic [ ISSUE_QUEUE_ENTRY_NUM-1:0 ] prevFlushAtRecovery;  //フリーリストにフラッシュされたインデックスを返却するためのレジスタ
-    logic issueQueueReturnIndex;    //フリーリストにインデックスを返却中かどうか
-    logic [ ISSUE_QUEUE_RETURN_INDEX_CYCLE_BIT_SIZE-1:0 ] issueQueueReturnIndexCycleCount;
-    IssueQueueIndexPath returnIndexOffset;//フラッシュの判定をした後にIQのフリーリストへの返却用インデックス
+    IssueQueueOneHotPath flushedEntries;
+    logic returnFlushedEntries, nextReturnFlushedEntries;
 
     IssueQueueIndexPath writePtr[ DISPATCH_WIDTH ];
     IssueQueueIndexPath selectedPtr [ ISSUE_WIDTH ];
 
-    MultiWidthFreeList #(
-        .SIZE( ISSUE_QUEUE_ENTRY_NUM ),
-        .ENTRY_BIT_SIZE( ISSUE_QUEUE_ENTRY_NUM_BIT_WIDTH ),
-        .PUSH_WIDTH( ISSUE_WIDTH + ISSUE_QUEUE_RETURN_INDEX_WIDTH ),
-        .POP_WIDTH( RENAME_WIDTH ),
-        .INITIAL_LENGTH (ISSUE_QUEUE_ENTRY_NUM)
-    ) issueQueueFreeList (
-            .clk( port.clk ),
-            .rst( port.rst || freeListReset ),
-            .rstStart( port.rstStart ),
-            .count( freeListCount ),
+    IssueQueueIndexPath freePtr[RENAME_WIDTH];
+    logic foundFree[RENAME_WIDTH];
+    Picker #(
+        .ENTRY_NUM(ISSUE_QUEUE_ENTRY_NUM),
+        .GRANT_NUM(RENAME_WIDTH)
+    ) pickFreeEntries (
+        .req(freeEntries),
+        .grant(),
+        .grantPtr(freePtr),
+        .granted(foundFree)
+    );
 
-            .pop( port.allocate ),
-            .poppedData( port.allocatedPtr ),
-
-            .push( releaseEntry ),
-            .pushedData( releasePtr )
-        );
+    // Admission is independent of the stall-gated allocate signals.
+    always_comb begin
+        port.allocatable = !freeListReset && foundFree[RENAME_WIDTH-1];
+    end
 
     always_comb begin
-        // Allocate
-        // freeListReset がアサートされているリセット中に，
-        // 新しくエントリを確保させるとキューがこわれるのでブロックする
-        port.allocatable = (!freeListReset && freeListCount >= RENAME_WIDTH) ? TRUE : FALSE;
-
-        // Release
-        for ( int i = 0; i < ISSUE_WIDTH; i++ ) begin
-            releasePtr[i] = wakeupSelect.releasePtr[i];
-            releaseEntry[i] = wakeupSelect.releaseEntry[i];
-        end
-        for ( int i = 0; i < ISSUE_QUEUE_RETURN_INDEX_WIDTH; i++ ) begin
-            if ( issueQueueReturnIndex && prevFlushAtRecovery[returnIndexOffset+i] ) begin
-                releaseEntry[ ISSUE_WIDTH + i ] = TRUE;
-                releasePtr[ ISSUE_WIDTH + i ] = returnIndexOffset + i;
-            end
-            else begin
-                releaseEntry[ ISSUE_WIDTH + i ] = FALSE;
-                //Don't care
-                releasePtr[ ISSUE_WIDTH + i ] = returnIndexOffset + i;
+        int nextFree;
+        nextFree = 0;
+        allocatedEntries = '0;
+        for (int i = 0; i < RENAME_WIDTH; i++) begin
+            port.allocatedPtr[i] = freePtr[nextFree];
+            if (port.allocate[i]) begin
+                allocatedEntries[freePtr[nextFree]] = TRUE;
+                nextFree++;
             end
         end
     end
 
-    // Reset(when recovery at commit occurs)
-    always_ff @( posedge port.clk ) begin
-        if ( port.rst ) begin
-            freeListReset <= FALSE;
-            freeListResetCycleCount <= 0;
+    always_comb begin
+        releasedEntries = returnFlushedEntries ? flushedEntries : '0;
+        for (int i = 0; i < ISSUE_WIDTH; i++) begin
+            if (wakeupSelect.releaseEntry[i]) begin
+                releasedEntries[wakeupSelect.releasePtr[i]] = TRUE;
+            end
         end
-        else if ( recovery.toRecoveryPhase && !recovery.recoveryFromRwStage) begin
-            // Start of reset sequence
-            freeListReset <= TRUE;
-            freeListResetCycleCount <= 0;
-        end
-        else if ( freeListResetCycleCount == ISSUE_QUEUE_RESET_CYCLE - 1 ) begin
-            // End of reset sequence
-            freeListReset <= FALSE;
-            freeListResetCycleCount <= 0;
+    end
+
+    always_comb begin
+        // Commit recovery frees the entire bitmap in the cycle after recovery starts.
+        nextFreeListReset = !port.rst && recovery.toRecoveryPhase && !recovery.recoveryFromRwStage;
+        if (port.rst || freeListReset) begin
+            nextFreeEntries = '1;
         end
         else begin
-            freeListReset <= freeListReset;
-            freeListResetCycleCount <= freeListResetCycleCount + 1;
+            // Returned IDs first become eligible after this clock edge.
+            nextFreeEntries = (freeEntries | releasedEntries) & ~allocatedEntries;
         end
+    end
+
+    always_ff @(posedge port.clk) begin
+        freeEntries <= nextFreeEntries;
+        freeListReset <= nextFreeListReset;
     end
 
 
@@ -249,13 +238,14 @@ module IssueQueue (
     always_comb begin
         // Flush IQ Enry
         for ( int i = 0; i < ISSUE_QUEUE_ENTRY_NUM; i++ ) begin
-            flush[i] = SelectiveFlushDetector(
-                        recovery.toRecoveryPhase && recovery.notIssued[i],
+            flushedProducers[i] = SelectiveFlushDetector(
+                        recovery.toRecoveryPhase,
                         recovery.flushRangeHeadPtr,
                         recovery.flushRangeTailPtr,
                         recovery.flushAllInsns,
                         alPtrReg[i]
                         );
+            flush[i] = flushedProducers[i] && recovery.notIssued[i];
         end
         // Flush dispatched ops ( already allocate IQ Entry but not activate notIssued )
         for (int i = 0; i < DISPATCH_WIDTH; i++ ) begin
@@ -269,44 +259,18 @@ module IssueQueue (
                             );
             end
         end
+        // A selected producer can still be waiting to wake its consumers.
+        wakeupSelect.flushedProducers = recovery.toRecoveryPhase && !recovery.recoveryFromRwStage ?
+            '1 : flushedProducers;
         recovery.flushIQ_Entry = flush;
-        recovery.issueQueueReturnIndex = issueQueueReturnIndex || freeListReset;
+        nextReturnFlushedEntries = !port.rst && recovery.toRecoveryPhase && recovery.recoveryFromRwStage;
+        recovery.issueQueueReturnIndex = returnFlushedEntries || freeListReset;
     end
 
-    // Return index to FreeList
-    always_ff @( posedge port.clk ) begin
-        if ( port.rst ) begin
-            prevFlushAtRecovery <= 0;
-            issueQueueReturnIndex <= FALSE;
-            issueQueueReturnIndexCycleCount <= 0;
-        end
-        else if ( recovery.toRecoveryPhase && recovery.recoveryFromRwStage ) begin
-            // Start of reset sequence
-            prevFlushAtRecovery <= flush;
-            issueQueueReturnIndex <= TRUE;
-            issueQueueReturnIndexCycleCount <= 0;
-        end
-        else if ( issueQueueReturnIndexCycleCount == ISSUE_QUEUE_RETURN_INDEX_CYCLE - 1 ) begin
-            // End of reset sequence
-            issueQueueReturnIndex <= FALSE;
-            issueQueueReturnIndexCycleCount <= 0;
-        end
-        else begin
-            issueQueueReturnIndex <= issueQueueReturnIndex;
-            issueQueueReturnIndexCycleCount <= issueQueueReturnIndexCycleCount + 1;
-        end
-    end
-
-    always_ff @ (posedge port.clk) begin
-        if (port.rst || (recovery.toRecoveryPhase && recovery.recoveryFromRwStage)) begin
-            returnIndexOffset <= 0;
-        end
-        else if ( returnIndexOffset >= ISSUE_QUEUE_ENTRY_NUM - ISSUE_QUEUE_RETURN_INDEX_WIDTH ) begin
-            returnIndexOffset <= 0;
-        end
-        else begin
-            returnIndexOffset <= returnIndexOffset + ISSUE_QUEUE_RETURN_INDEX_WIDTH;
-        end
+    // Capture the mask before recovery clears the scheduler and Dispatch state.
+    always_ff @(posedge port.clk) begin
+        flushedEntries <= flush;
+        returnFlushedEntries <= nextReturnFlushedEntries;
     end
 
     //

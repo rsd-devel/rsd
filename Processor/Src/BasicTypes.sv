@@ -129,6 +129,7 @@ localparam RENAME_WIDTH = FETCH_WIDTH;
 localparam RENAME_WIDTH_BIT_SIZE = FETCH_WIDTH_BIT_SIZE; // log2(RENAME_WIDTH)
 typedef logic [ RENAME_WIDTH_BIT_SIZE-1:0 ] RenameLaneIndexPath;
 typedef logic unsigned [ $clog2(RENAME_WIDTH):0 ] RenameLaneCountPath;
+typedef logic [RENAME_WIDTH-1:0] RenameLaneMask;
 
 // Dispatch width
 localparam DISPATCH_WIDTH = FETCH_WIDTH;

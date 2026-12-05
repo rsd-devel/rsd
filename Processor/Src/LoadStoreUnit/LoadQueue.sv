@@ -70,13 +70,12 @@ module LoadQueue(
         end
         push = pushCount > 0;
 
-        // All entries are not used for avoiding head==tail problem.
+        // Keep one slot empty so the tail cannot catch the head on allocation.
         port.loadQueueAllocatable =
-            (curCount <= LOAD_QUEUE_ENTRY_NUM - RENAME_WIDTH - 1) ? TRUE : FALSE;
+            curCount + port.loadQueueRequestCount < LOAD_QUEUE_ENTRY_NUM;
 
         recovery.loadQueueHeadPtr = headPtr;
     end
-
 
 
     // Address and finish flag storage.
