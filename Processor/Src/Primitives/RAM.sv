@@ -688,6 +688,14 @@ module DistributedMultiPortRAM #(
     typedef logic [ENTRY_BIT_SIZE-1: 0] Value;
 
     generate 
+`ifdef RSD_SYNTHESIS_DESIGN_COMPILER
+        // Share the storage flops across all read muxes when mapping to standard cells.
+        if (WRITE_NUM == 1) begin : singleWrite
+            RegisterMultiPortRAM #(ENTRY_NUM, ENTRY_BIT_SIZE, READ_NUM, WRITE_NUM)
+                body(clk, we, wa, wv, ra, rv);
+        end
+        else
+`endif
         if ((READ_NUM < 2 && WRITE_NUM && ENTRY_BIT_SIZE < 8) || 
             (INDEX_BIT_SIZE <= 4 && ENTRY_BIT_SIZE > 64)) begin
 `ifdef RSD_SYNTHESIS_OPT_MICROSEMI
