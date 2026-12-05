@@ -297,7 +297,7 @@ module RenameStage(
         fetchGroupEntry.groupPred = pipeReg[0].bPred.group;
         fetchGroupEntry.insnPred = '0;
         fetchGroupEntry.takenAddr = '0;
-        fetchGroupEntry.btbEntryUnchanged = FALSE;
+        fetchGroupEntry.btbNeedsUpdate = FALSE;
         for ( int i = 0; i < RENAME_WIDTH; i++ ) begin
             activeList.pushTail[i] = update[i];
 
@@ -317,7 +317,7 @@ module RenameStage(
                 fetchGroupEntry.insnPred[alEntry[i].fetchGroup.offset] = pipeReg[i].bPred.insn;
                 if (pipeReg[i].bPred.insn.predTaken) begin
                     fetchGroupEntry.takenAddr = pipeReg[i].bPred.takenAddr;
-                    fetchGroupEntry.btbEntryUnchanged = pipeReg[i].bPred.btbEntryUnchanged;
+                    fetchGroupEntry.btbNeedsUpdate = pipeReg[i].bPred.btbNeedsUpdate;
                 end
             end
 
@@ -420,7 +420,7 @@ module RenameStage(
                     else $fatal(1, "Rename lanes do not share a fetch group");
                 if (pipeReg[i].bPred.insn.predTaken)
                     assert (pipeReg[i].bPred.takenAddr == fetchGroupEntry.takenAddr &&
-                        pipeReg[i].bPred.btbEntryUnchanged == fetchGroupEntry.btbEntryUnchanged)
+                        pipeReg[i].bPred.btbNeedsUpdate == fetchGroupEntry.btbNeedsUpdate)
                         else $fatal(1, "Taken predictions in a fetch group disagree");
             end
         end

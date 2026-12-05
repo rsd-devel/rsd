@@ -221,7 +221,7 @@ typedef struct packed {
 
 typedef struct packed {
     PC_Path takenAddr;
-    logic btbEntryUnchanged; // Decode confirmed the hit type and kept the Fetch target.
+    logic btbNeedsUpdate; // Decode saw a BTB miss or type mismatch, or supplied a corrected target.
     BranchInsnPredPath insn;
     BranchGroupPredPath group;
 } DecodedBranchPredPath;
@@ -238,7 +238,7 @@ typedef struct packed {
 typedef struct packed {
     FetchGroupBasePath basePC;
     PC_Path takenAddr; // Only the predicted-taken instruction in this group uses the target.
-    logic btbEntryUnchanged; // Belongs to the same instruction as takenAddr.
+    logic btbNeedsUpdate; // Belongs to the same instruction as takenAddr.
     BranchGroupPredPath groupPred;
     BranchInsnPredPath [FETCH_WIDTH-1:0] insnPred;
 } FetchGroupEntryPath;

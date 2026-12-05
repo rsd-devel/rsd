@@ -233,7 +233,7 @@ module IntegerExecutionStage(
             brResult[i].btbHitWay = bPred[i].btbHitWay;
             // A return predicted through the RAS leaves the BTB fallback target untouched.
             // A return with an immediate offset still uses the BTB target.
-            brResult[i].btbEntryCorrect = bPred[i].predTaken && pipeReg[i].bPred.btbEntryUnchanged &&
+            brResult[i].btbEntryCorrect = bPred[i].predTaken && !pipeReg[i].bPred.btbNeedsUpdate &&
                 (brSubInfo[i].brType == BTB_RETURN || targetMatch[i]);
             brResult[i].execTaken = brTaken[i];
             brResult[i].predTaken = bPred[i].predTaken;

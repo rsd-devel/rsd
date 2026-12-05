@@ -192,7 +192,7 @@ module IntegerRegisterReadStage(
             nextStage[i].bPred.group = fetchGroupQueue.intReadData[i].groupPred;
             nextStage[i].bPred.insn = insnPred[i];
             nextStage[i].bPred.takenAddr = insnPred[i].predTaken ? fetchGroupQueue.intReadData[i].takenAddr : '0;
-            nextStage[i].bPred.btbEntryUnchanged = fetchGroupQueue.intReadData[i].btbEntryUnchanged;
+            nextStage[i].bPred.btbNeedsUpdate = fetchGroupQueue.intReadData[i].btbNeedsUpdate;
 
             // バイパス制御
             nextStage[i].bCtrl = bypass.intCtrlOut[i];

@@ -63,7 +63,7 @@ output
             brPredOut[i].insn = brPredIn[i].insn;
             brPredOut[i].group = brPredIn[i].group;
             brPredOut[i].takenAddr = brPredIn[i].takenAddr;
-            brPredOut[i].btbEntryUnchanged = brPredIn[i].insn.btbHit && brPredIn[i].btbBrType == brType[i];
+            brPredOut[i].btbNeedsUpdate = !brPredIn[i].insn.btbHit || brPredIn[i].btbBrType != brType[i];
             isfU[i] = isf[i];
         end
 
@@ -156,7 +156,7 @@ output
                 brPredOut[i].insn.predTaken = insnInfo[i].writePC;
                 if (insnInfo[i].writePC) begin
                     // Decode supplies the target on a redirect. Keep the Fetch hit way for training.
-                    brPredOut[i].btbEntryUnchanged = FALSE;
+                    brPredOut[i].btbNeedsUpdate = TRUE;
                     brPredOut[i].takenAddr = decodedPC[i];
                 end
                 break;
