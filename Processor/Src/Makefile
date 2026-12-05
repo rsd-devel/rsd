@@ -82,6 +82,7 @@ UNIT_TESTS = \
 	MulDivUnit \
 	Memory \
 	BranchPredictorQueue \
+	LSQAllocation \
 	BranchRecovery \
 	ProducerCAM \
 	ICache \

@@ -120,6 +120,9 @@ typedef struct packed // RenameStageRegPath
 
     logic    valid;     // Valid flag. If this is 0, this op is treated as NOP.
     OpInfo   opInfo;    // Decoded micro op.
+    logic    isLoad;
+    logic    isStore;
+    logic    isZaamo;
     PC_Path pc;
     BranchPred bPred;
     ELP_State_Type elp;

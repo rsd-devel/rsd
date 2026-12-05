@@ -152,26 +152,35 @@ module RenameStage(
     logic empty;
     logic serialize;
 
-    logic [ RENAME_WIDTH-1:0 ] valid;
+    RenameLaneMask valid;
     logic update [ RENAME_WIDTH ];
     OpInfo [RENAME_WIDTH-1:0] opInfo;
     ActiveListEntry alEntry [ RENAME_WIDTH ];
     DispatchStageRegPath nextStage [ RENAME_WIDTH ];
 
-    logic isLoad[RENAME_WIDTH];
-    logic isStore[RENAME_WIDTH];
-    logic isZaamo[RENAME_WIDTH];
     logic isBranch[RENAME_WIDTH];
 
     logic activeListEmpty;
     logic storeQueueEmpty;
 
+    RenameLaneMask usesLQ, usesSQ;
+    RenameLaneCountPath loadQueueRequestCount, storeQueueRequestCount;
     always_comb begin
+        loadQueueRequestCount = '0;
+        storeQueueRequestCount = '0;
         for ( int i = 0; i < RENAME_WIDTH; i++ ) begin
             valid[i] = pipeReg[i].valid;
             opInfo[i] = pipeReg[i].opInfo;
+            usesLQ[i] = pipeReg[i].isLoad || pipeReg[i].isZaamo;
+            usesSQ[i] = pipeReg[i].isStore || pipeReg[i].isZaamo;
+            loadQueueRequestCount += RenameLaneCountPath'(valid[i] && usesLQ[i]);
+            storeQueueRequestCount += RenameLaneCountPath'(valid[i] && usesSQ[i]);
         end
+        loadStoreUnit.loadQueueRequestCount = loadQueueRequestCount;
+        loadStoreUnit.storeQueueRequestCount = storeQueueRequestCount;
+    end
 
+    always_comb begin
         // The rename stage stalls when resources cannot be allocated.
         // Inputs of stall/flush requests to the controller must not dependend
         // on stall/clear signals for avoiding a race condition.
@@ -211,21 +220,12 @@ module RenameStage(
         end
 
         for ( int i = 0; i < RENAME_WIDTH; i++ ) begin
-            isLoad[i] = 
-                (opInfo[i].mopType == MOP_TYPE_MEM) && 
-                (opInfo[i].mopSubType.memType == MEM_MOP_TYPE_LOAD);
-            isStore[i] = 
-                (opInfo[i].mopType == MOP_TYPE_MEM) && 
-                (opInfo[i].mopSubType.memType == MEM_MOP_TYPE_STORE);
             isEnv[i] = 
                 (opInfo[i].mopType == MOP_TYPE_MEM) && 
                 (opInfo[i].mopSubType.memType == MEM_MOP_TYPE_ENV);
             isBranch[i] =
                 (opInfo[i].mopType == MOP_TYPE_INT) &&
                 (opInfo[i].mopSubType.intType inside {INT_MOP_TYPE_BR, INT_MOP_TYPE_RIJ});
-            isZaamo[i] =
-                (opInfo[i].mopType == MOP_TYPE_MEM) &&
-                (opInfo[i].mopSubType.memType == MEM_MOP_TYPE_ZAAMO);
         end
 
         for ( int i = 0; i < RENAME_WIDTH; i++ ) begin
@@ -286,9 +286,9 @@ module RenameStage(
             alEntry[i].phyDstRegNum = nextStage[i].phyDstRegNum;
             alEntry[i].logDstRegNum = opInfo[i].operand.intOp.dstRegNum;
             alEntry[i].writeReg = opInfo[i].writeReg;
-            alEntry[i].isLoad = isLoad[i];
-            alEntry[i].isStore = isStore[i];
-            alEntry[i].isZaamo = isZaamo[i];
+            alEntry[i].isLoad = pipeReg[i].isLoad;
+            alEntry[i].isStore = pipeReg[i].isStore;
+            alEntry[i].isZaamo = pipeReg[i].isZaamo;
             alEntry[i].isBranch = isBranch[i];
             alEntry[i].isEnv = opInfo[i].operand.systemOp.isEnv;
             alEntry[i].undefined = opInfo[i].undefined || opInfo[i].unsupported;
@@ -311,8 +311,8 @@ module RenameStage(
         // Load/store unit allocation
         //
         for ( int i = 0; i < RENAME_WIDTH; i++ ) begin
-            loadStoreUnit.allocateLoadQueue[i] = update[i] && (isLoad[i] || isZaamo[i]);
-            loadStoreUnit.allocateStoreQueue[i] = update[i] && (isStore[i] || isZaamo[i]);
+            loadStoreUnit.allocateLoadQueue[i] = update[i] && usesLQ[i];
+            loadStoreUnit.allocateStoreQueue[i] = update[i] && usesSQ[i];
 
             nextStage[i].loadQueuePtr = loadStoreUnit.allocatedLoadQueuePtr[i];
             nextStage[i].storeQueuePtr = loadStoreUnit.allocatedStoreQueuePtr[i];
