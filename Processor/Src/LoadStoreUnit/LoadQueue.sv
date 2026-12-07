@@ -166,10 +166,10 @@ module LoadQueue(
         for (int si = 0; si < STORE_ISSUE_WIDTH; si++) begin
             violation[si] = FALSE;
             conflictLoadMDT_Index[si] = '0;
-            executedStoreAddr[si] = LSQ_ToBlockAddr(port.executedStoreAddr[si]);
+            executedStoreAddr[si] = LSQ_ToBlockAddr(port.loadQueueSearchAddr[si]);
             executedStoreWordWE[si] = LSQ_ToBlockWordEnable(
-                port.executedStoreAddr[si],
-                port.executedStoreMemAccessMode[si]
+                port.loadQueueSearchAddr[si],
+                port.loadQueueSearchMemAccessMode[si]
             );
             executedLoadQueuePtrByStore[si] = port.executedLoadQueuePtrByStore[si];
         end
@@ -185,25 +185,17 @@ module LoadQueue(
             end
         end
 
-        // Set address match results.
         for (int si = 0; si < STORE_ISSUE_WIDTH; si++) begin
-            if (port.executeStore[si]) begin
-                violation[si] = picked[si];
-
-                // Violation is occurred with instruction inside load queue.
-                if (picked[si] && pickedPtr[si] < LOAD_QUEUE_ENTRY_NUM) begin
-                    // Assign write address for Memory dependent predictor
-                    // with inst which caused violation inside load queue.
-                    conflictLoadMDT_Index[si] = loadQueue[pickedPtr[si]].mdtIndex;
-                end
+            if (!port.searchLoadQueue[si]) begin
+                continue;
             end
-            else begin
-                violation[si] = FALSE;
-            end
-        end
 
-        // Detect violation between executed loads and stores in this cycle.
-        for (int si = 0; si < STORE_ISSUE_WIDTH; si++) begin
+            // A same-cycle violation below takes priority over a recorded load.
+            violation[si] = picked[si];
+            if (picked[si] && pickedPtr[si] < LOAD_QUEUE_ENTRY_NUM) begin
+                conflictLoadMDT_Index[si] = loadQueue[pickedPtr[si]].mdtIndex;
+            end
+
             for (int li = 0; li < LOAD_ISSUE_WIDTH; li++) begin
 
                 // Continue if this slot is not a load.
@@ -253,25 +245,35 @@ module LoadQueue(
     end
 
     generate
+        // A single allocation returns the head exactly when the queue was empty.
+        for (genvar i = 0; i < RENAME_WIDTH; i++) begin : CheckSingleAllocation
+            `RSD_ASSERT_CLK(
+                port.clk,
+                port.rst || !port.allocateLoadQueue[i] || pushCount != 1 ||
+                    ((curCount == 0) == (port.allocatedLoadQueuePtr[i] == headPtr)),
+                "Single LQ allocation at the head must agree with the empty state."
+            );
+        end
+
         for (genvar i = 0; i < STORE_ISSUE_WIDTH; i++) begin : assertionBlock
             //  |----S---h***L**t----|
             `RSD_ASSERT_CLK(
                 port.clk, 
-                !(port.executeStore[i] && headPtr < tailPtr && executedLoadQueuePtrByStore[i] < headPtr),
+                !(port.searchLoadQueue[i] && headPtr < tailPtr && executedLoadQueuePtrByStore[i] < headPtr),
                 "1: A store's executedLoadQueuePtr is illegal."
             );
 
             //  |----h***L**t--S----|
             `RSD_ASSERT_CLK(
                 port.clk, 
-                 !(port.executeStore[i] && headPtr < tailPtr && tailPtr < executedLoadQueuePtrByStore[i]),
+                 !(port.searchLoadQueue[i] && headPtr < tailPtr && tailPtr < executedLoadQueuePtrByStore[i]),
                 "2: A store's executedLoadQueuePtr is illegal."
             );
 
             //  |******t--S--h***L***|
             `RSD_ASSERT_CLK(
                 port.clk, 
-                !(port.executeStore[i] && tailPtr <= headPtr &&
+                !(port.searchLoadQueue[i] && tailPtr <= headPtr &&
                 tailPtr < executedLoadQueuePtrByStore[i] && executedLoadQueuePtrByStore[i] < headPtr),
                 "3: A store's executedLoadQueuePtr is illegal."
             );

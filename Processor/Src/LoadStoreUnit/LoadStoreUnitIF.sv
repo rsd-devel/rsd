@@ -47,8 +47,13 @@ interface LoadStoreUnitIF( input logic clk, rst, rstStart );
     DataPath executedStoreData [ STORE_ISSUE_WIDTH ];
     VectorPath executedStoreVectorData [ STORE_ISSUE_WIDTH ];
     MemAccessMode executedStoreMemAccessMode [ STORE_ISSUE_WIDTH ];
-    LoadQueueIndexPath executedLoadQueuePtrByStore [ STORE_ISSUE_WIDTH ];
     StoreQueueIndexPath executedStoreQueuePtrByStore [ STORE_ISSUE_WIDTH ];
+
+    // A serialized ZAAMO cannot be overtaken by a younger load.
+    logic searchLoadQueue [ STORE_ISSUE_WIDTH ];
+    PhyAddrPath loadQueueSearchAddr [ STORE_ISSUE_WIDTH ];
+    MemAccessMode loadQueueSearchMemAccessMode [ STORE_ISSUE_WIDTH ];
+    LoadQueueIndexPath executedLoadQueuePtrByStore [ STORE_ISSUE_WIDTH ];
 
     // Commit
     logic commitStore;
@@ -180,12 +185,12 @@ interface LoadStoreUnitIF( input logic clk, rst, rstStart );
         executedLoadAddr,
         executedLoadMDT_Index,
         executedLoadRegValid,
-        executedStoreAddr,
-        executeStore,
+        loadQueueSearchAddr,
+        searchLoadQueue,
         executedLoadMemAccessMode,
         releaseLoadQueue,
         releaseLoadQueueEntryNum,
-        executedStoreMemAccessMode,
+        loadQueueSearchMemAccessMode,
     output
         allocatedLoadQueuePtr,
         loadQueueAllocatable,
@@ -322,6 +327,9 @@ interface LoadStoreUnitIF( input logic clk, rst, rstStart );
     output
         executeLoad,
         executedLoadQueuePtrByLoad,
+        searchLoadQueue,
+        loadQueueSearchAddr,
+        loadQueueSearchMemAccessMode,
         executedLoadQueuePtrByStore,
         executedLoadAddr,
         executedLoadMemMapType,

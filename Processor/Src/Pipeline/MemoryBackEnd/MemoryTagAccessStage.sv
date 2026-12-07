@@ -116,7 +116,6 @@ module MemoryTagAccessStage(
     logic               executedStoreCondEnabled [STORE_ISSUE_WIDTH];
     logic               executedStoreRegValid [STORE_ISSUE_WIDTH];
     MemAccessMode       executedStoreMemAccessMode [STORE_ISSUE_WIDTH];
-    LoadQueueIndexPath  executedLoadQueuePtrByStore [STORE_ISSUE_WIDTH];
     StoreQueueIndexPath executedStoreQueuePtrByStore [STORE_ISSUE_WIDTH];
 
     // Keep AMO outputs separate so each signal has one always_comb driver.
@@ -127,7 +126,6 @@ module MemoryTagAccessStage(
     logic               amoExecutedStoreCondEnabled;
     logic               amoExecutedStoreRegValid;
     MemAccessMode       amoExecutedStoreMemAccessMode;
-    LoadQueueIndexPath  amoExecutedLoadQueuePtrByStore;
     StoreQueueIndexPath amoExecutedStoreQueuePtrByStore;
 
     always_comb begin
@@ -139,7 +137,6 @@ module MemoryTagAccessStage(
             loadStoreUnit.executedStoreCondEnabled[i]       = (i == 0 && replaceStoreByLoad) ? amoExecutedStoreCondEnabled : executedStoreCondEnabled[i];
             loadStoreUnit.executedStoreRegValid[i]          = (i == 0 && replaceStoreByLoad) ? amoExecutedStoreRegValid : executedStoreRegValid[i];
             loadStoreUnit.executedStoreMemAccessMode[i]     = (i == 0 && replaceStoreByLoad) ? amoExecutedStoreMemAccessMode : executedStoreMemAccessMode[i];
-            loadStoreUnit.executedLoadQueuePtrByStore[i]    = (i == 0 && replaceStoreByLoad) ? amoExecutedLoadQueuePtrByStore : executedLoadQueuePtrByStore[i];
             loadStoreUnit.executedStoreQueuePtrByStore[i]   = (i == 0 && replaceStoreByLoad) ? amoExecutedStoreQueuePtrByStore : executedStoreQueuePtrByStore[i];
         end
     end
@@ -456,7 +453,6 @@ module MemoryTagAccessStage(
                 amoExecutedStoreCondEnabled = TRUE;
                 amoExecutedStoreRegValid = ldRegValid[i];
                 amoExecutedStoreMemAccessMode = ldIqData[i].memOpInfo.memAccessMode;
-                amoExecutedLoadQueuePtrByStore = ldIqData[i].loadQueuePtr;
                 amoExecutedStoreQueuePtrByStore = ldIqData[i].storeQueuePtr;
             end
 
@@ -510,8 +506,13 @@ module MemoryTagAccessStage(
             executedStoreCondEnabled[i]   = stPipeReg[i].condEnabled && !isScFail[i];
             executedStoreRegValid[i] = stPipeReg[i].regValid;
             executedStoreMemAccessMode[i] = stIqData[i].memOpInfo.memAccessMode;
-            executedLoadQueuePtrByStore[i] = stIqData[i].loadQueuePtr;
             executedStoreQueuePtrByStore[i] = stIqData[i].storeQueuePtr;
+
+            // Only the store lane can have younger loads to check for violations.
+            loadStoreUnit.searchLoadQueue[i] = executeStore[i];
+            loadStoreUnit.loadQueueSearchAddr[i] = executedStoreAddr[i];
+            loadStoreUnit.loadQueueSearchMemAccessMode[i] = executedStoreMemAccessMode[i];
+            loadStoreUnit.executedLoadQueuePtrByStore[i] = stIqData[i].loadQueuePtr;
 
             // Set hasAllocatedMSHR and mshrID info to notice ReplayQueue
             // whether missed loads have allocated MSHRs or not.
@@ -709,15 +710,34 @@ module MemoryTagAccessStage(
     end
 
 
-`ifndef RSD_SYNTHESIS
     for (genvar i = 0; i < LOAD_ISSUE_WIDTH; i++) begin : CheckLoadAccess
-        always @(posedge port.clk) begin
-            if (!port.rst && ldUpdate[i] && ldPipeReg[i].regValid && ldPipeReg[i].memMapType != MMT_MEMORY) begin
-                assert (!ldIqData[i].hasAllocatedMSHR && !loadStoreUnit.loadHasAllocatedMSHR[i])
-                    else $fatal(1, "Non-memory access bypassed a newly allocated or replay-owned MSHR");
-            end
+        `RSD_ASSERT_CLK(
+            port.clk,
+            port.rst || !ldUpdate[i] || !isZaamo[i] || isSerialized[i],
+            "ZAAMO must reach MT with serialization enabled."
+        );
+        // The load and store views may share a physical lane in a unified pipeline.
+        for (genvar j = 0; j < MEM_ISSUE_WIDTH; j++) begin : CheckOtherLane
+            `RSD_ASSERT_CLK(
+                port.clk,
+                port.rst || !ldUpdate[i] || !isZaamo[i] || i == j || !nextStage[j].valid,
+                "Another memory instruction advanced through MT alongside ZAAMO."
+            );
         end
+        // Rename assigns the same entry to the access and recovery pointers for ZAAMO.
+        `RSD_ASSERT_CLK(
+            port.clk,
+            port.rst || !ldUpdate[i] || !isZaamo[i] ||
+                (ldIqData[i].loadQueuePtr == ldIqData[i].loadQueueRecoveryPtr &&
+                 ldIqData[i].storeQueuePtr == ldIqData[i].storeQueueRecoveryPtr),
+            "ZAAMO queue pointers must match its rename allocation at MT."
+        );
+        `RSD_ASSERT_CLK(
+            port.clk,
+            port.rst || !ldUpdate[i] || !ldPipeReg[i].regValid || ldPipeReg[i].memMapType == MMT_MEMORY ||
+                (!ldIqData[i].hasAllocatedMSHR && !loadStoreUnit.loadHasAllocatedMSHR[i]),
+            "Non-memory access bypassed a newly allocated or replay-owned MSHR"
+        );
     end
-`endif
 
 endmodule : MemoryTagAccessStage

@@ -309,6 +309,16 @@ module StoreQueue(
     // Assertions
     //
     generate
+        // A single allocation returns the head exactly when the queue was empty.
+        for (genvar i = 0; i < RENAME_WIDTH; i++) begin : CheckSingleAllocation
+            `RSD_ASSERT_CLK(
+                port.clk,
+                port.rst || !port.allocateStoreQueue[i] || pushCount != 1 ||
+                    ((curCount == 0) == (port.allocatedStoreQueuePtr[i] == headPtr)),
+                "Single SQ allocation at the head must agree with the empty state."
+            );
+        end
+
         for (genvar i = 0; i < LOAD_ISSUE_WIDTH; i++) begin : assertionBlock
             //  |-L--h***S***t-------|
             `RSD_ASSERT_CLK(
@@ -332,13 +342,13 @@ module StoreQueue(
                 "3:A load's executedStoreQueuePtr is illegal."
             );
         end
-    endgenerate
 
-    `RSD_ASSERT_CLK(
-        port.clk,
-        port.rst || !((port.releaseStoreQueueHead ) && curCount == 0),
-        "Pop from a empty store queue."
-    );
+        `RSD_ASSERT_CLK(
+            port.clk,
+            port.rst || !((port.releaseStoreQueueHead ) && curCount == 0),
+            "Pop from a empty store queue."
+        );
+    endgenerate
 
 
 endmodule : StoreQueue

@@ -129,8 +129,10 @@ module TestLSQAllocation;
         loadStoreUnit.releaseStoreQueueHeadEntryNum = '0;
         for (int i = 0; i < LOAD_ISSUE_WIDTH; i++)
             loadStoreUnit.executeLoad[i] = FALSE;
-        for (int i = 0; i < STORE_ISSUE_WIDTH; i++)
+        for (int i = 0; i < STORE_ISSUE_WIDTH; i++) begin
             loadStoreUnit.executeStore[i] = FALSE;
+            loadStoreUnit.searchLoadQueue[i] = FALSE;
+        end
         Tick();
         rst = FALSE;
         rstStart = FALSE;

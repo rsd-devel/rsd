@@ -212,17 +212,20 @@ module RenameStage(
         serialize
     );
 
-`ifndef RSD_SYNTHESIS
     for (genvar i = 0; i < RENAME_WIDTH; i++) begin : CheckSerializedRead
-        always @(posedge port.clk) begin
-            if (!port.rst && update[i] &&
-                (pipeReg[i].isZaamo || (pipeReg[i].isLoad && opInfo[i].serialized))) begin
-                assert (storeQueueEmpty)
-                    else $fatal(1, "Serialized read renamed before older stores drained");
-            end
-        end
+        `RSD_ASSERT_CLK(
+            port.clk,
+            port.rst || !update[i] || !(pipeReg[i].isZaamo || (pipeReg[i].isLoad && opInfo[i].serialized)) || storeQueueEmpty,
+            "Serialized read renamed before older stores drained"
+        );
+        `RSD_ASSERT_CLK(
+            port.clk,
+            port.rst || !update[i] || !pipeReg[i].isZaamo ||
+                (opInfo[i].serialized && activeListEmpty && $onehot(valid) &&
+                 loadStoreUnit.allocateLoadQueue[i] && loadStoreUnit.allocateStoreQueue[i]),
+            "ZAAMO must rename alone into an empty ActiveList and allocate both queues."
+        );
     end
-`endif
 
     FetchGroupEntryPath fetchGroupEntry;
     logic isEnv[RENAME_WIDTH];
