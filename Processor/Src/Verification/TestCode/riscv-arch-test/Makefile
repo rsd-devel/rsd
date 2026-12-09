@@ -1,5 +1,5 @@
 include ../../../Makefiles/Environment.inc.mk
-# ACT4 dependencies are fetched and installed explicitly, outside test builds.
+# Keep the ACT4 checkout and tool versions reproducible across test builds.
 ARCH_TEST_URL = https://github.com/riscv/riscv-arch-test.git
 ARCH_TEST_REVISION = 887ca0885f427e2b7824fedce5806b7fb7aed5d1
 BUNDLER_VERSION = 4.0.22
@@ -69,7 +69,7 @@ export PATH := $(VIRTUAL_ENV)/bin:$(GEM_HOME)/bin:/usr/lib/llvm-22/bin:$(BUILD_R
 BUNDLE = "$(GEM_HOME)/bin/bundle" _$(BUNDLER_VERSION)_
 
 .DEFAULT_GOAL := build
-.PHONY: fetch setup check check-source check-platform check-selection config build run run-cases clean
+.PHONY: setup check check-platform check-selection config build run run-cases clean
 # Always rerun selected cases, even when their result files already exist.
 .PHONY: $(ACT_RESULTS)
 
@@ -78,20 +78,9 @@ ifneq ($(findstring --simulator=vivadosim,$(TEST_DRIVER)),)
 .NOTPARALLEL:
 endif
 
-fetch:
-	@if test -e External; then \
-		$(MAKE) check-source; \
-	else \
-		git init -q External && \
-		git -C External remote add origin $(ARCH_TEST_URL) && \
-		git -C External fetch --depth=1 origin $(ARCH_TEST_REVISION) && \
-		git -C External checkout --detach $(ARCH_TEST_REVISION); \
-	fi
-
-check-source:
-	@test -d External/.git || { echo "Run make test/External/riscv-arch-test/fetch from Processor/Src first." >&2; exit 1; }
-	@test "$$(git -C External rev-parse HEAD)" = "$(ARCH_TEST_REVISION)" || { echo "riscv-arch-test revision differs from ARCH_TEST_REVISION in Makefile." >&2; exit 1; }
-	@git -C External diff --quiet HEAD || { echo "riscv-arch-test External has local changes; preserve or revert them before setup." >&2; exit 1; }
+EXTERNAL_URL := $(ARCH_TEST_URL)
+EXTERNAL_REVISION := $(ARCH_TEST_REVISION)
+include ../ExternalSource.inc.mk
 
 check-platform:
 	@test "$$(uname -s)" = Linux && test -n "$(SAIL_SHA256)" || { echo "Sail setup supports Linux x86_64 and aarch64." >&2; exit 1; }
@@ -108,15 +97,30 @@ $(SAIL_BINARY): $(SAIL_ARCHIVE) Makefile
 	tar -xzf "$(SAIL_ARCHIVE)" --strip-components=1 -C "$(BUILD_ROOT)/sail"
 	touch "$@"
 
+RSD_ACT_SETUP_STAMP := $(BUILD_ROOT)/setup-$(ARCH_TEST_REVISION)-$(BUNDLER_VERSION)-$(SAIL_VERSION)-$(SAIL_ARCH).stamp
+RSD_ACT_SETUP_TOOLS := $(addprefix $(VIRTUAL_ENV)/bin/,act testgen covergroupgen) $(GEM_HOME)/bin/bundle
+ifneq ($(filter-out $(wildcard $(RSD_ACT_SETUP_TOOLS)),$(RSD_ACT_SETUP_TOOLS)),)
+.PHONY: $(RSD_ACT_SETUP_STAMP)
+endif
+
+setup: $(RSD_ACT_SETUP_STAMP)
+# Publish the marker only after the environment passes its complete local check.
+# Reuse an installation made before the marker was introduced.
+$(RSD_ACT_SETUP_STAMP): $(SAIL_BINARY) | check-source check-platform
+	@rm -f "$@"
+	@if ! $(MAKE) -s check > /dev/null 2>&1; then \
+		$(MAKE) install-tools && $(MAKE) check; fi
+	@touch "$@"
+
 # Use Ubuntu's Python/Ruby and upstream packages; no mise, uv or toolchain build.
-setup: check-source check-platform $(SAIL_BINARY)
+.PHONY: install-tools
+install-tools:
 	$(PYTHON) -m venv "$(VIRTUAL_ENV)"
 	"$(VIRTUAL_ENV)/bin/python3" -m pip install --disable-pip-version-check \
 		-e ./External/framework -e ./External/generators/testgen -e ./External/generators/coverage
 	gem list --local --exact bundler --version $(BUNDLER_VERSION) --installed || \
 		gem install bundler --version $(BUNDLER_VERSION) --no-document
 	$(BUNDLE) install --jobs $(JOBS)
-	$(MAKE) check
 
 # Check installed tools without downloading or changing the environment.
 check: check-source check-platform
@@ -270,12 +274,17 @@ $(CASE_ROOT)/%/serial.ref.txt: Makefile
 
 # Finish the build before starting cases; inherit make's jobserver for execution.
 run: build
-	rm -f "$(BUILD_ROOT)/summary.log"
 	$(MAKE) --output-sync=target run-cases
+
+# Discard the previous summary before the first worker starts, including
+# invocations from the top-level make that have already built the cases.
+.PHONY: clear-summary
+clear-summary:
+	rm -f "$(BUILD_ROOT)/summary.log"
 
 # Catch test failures so make runs every case without requiring -k.
 # Each worker writes its own result, keeping parallel output files independent.
-$(ACT_RESULTS): $(CASE_ROOT)/%/result.log:
+$(ACT_RESULTS): $(CASE_ROOT)/%/result.log: | clear-summary
 	@cd ../../..; \
 	test_dir="Verification/TestCode/riscv-arch-test/Build/Cases/$*"; \
 	rm -f "$$test_dir/result.log" || exit 1; \

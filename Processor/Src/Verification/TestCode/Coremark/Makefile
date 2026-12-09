@@ -76,21 +76,12 @@ serial.ref.txt: ../serial.ref.txt.in $(BUILD_MAKEFILES)
 -include $(OBJS:.o=.d)
 else
 .DEFAULT_GOAL := all
-.PHONY: all fetch check-source clean $(VARIANTS)
+.PHONY: all clean $(VARIANTS)
 all: $(VARIANTS)
 
-fetch:
-	@if test -e External; then \
-		$(MAKE) check-source; \
-	else \
-		git clone --no-checkout $(COREMARK_URL) External && \
-		git -C External checkout --detach $(COREMARK_REVISION); \
-	fi
-
-check-source:
-	@test -d External/.git || { echo "Run make test-fetch-Coremark from Processor/Src first." >&2; exit 1; }
-	@test "$$(git -C External rev-parse HEAD)" = "$(COREMARK_REVISION)" || { echo "CoreMark revision differs from COREMARK_REVISION in Makefile." >&2; exit 1; }
-	@git -C External diff --quiet HEAD || { echo "CoreMark External has local changes; preserve or revert them before building." >&2; exit 1; }
+EXTERNAL_URL := $(COREMARK_URL)
+EXTERNAL_REVISION := $(COREMARK_REVISION)
+include ../ExternalSource.inc.mk
 
 Coremark: COREMARK_ARCH = rv32im
 Coremark_for_RV32I: COREMARK_ARCH = rv32i

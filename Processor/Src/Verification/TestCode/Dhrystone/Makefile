@@ -70,22 +70,13 @@ code.hex: code.bin $(RSD_TEST_TOOL_ROOT)/BinaryToHex.py $(BUILD_MAKEFILES)
 -include $(OBJS:.o=.d)
 else
 .DEFAULT_GOAL := all
-.PHONY: all fetch check-source clean
+.PHONY: all clean
 all: check-source
 	$(MAKE) -C Dhrystone -f ../Makefile DHRYSTONE_BUILD=1 code.hex
 
-fetch:
-	@if test -e External; then \
-		$(MAKE) check-source; \
-	else \
-		git clone --no-checkout $(DHRYSTONE_URL) External && \
-		git -C External checkout --detach $(DHRYSTONE_REVISION); \
-	fi
-
-check-source:
-	@test -d External/.git || { echo "Run make test-fetch-Dhrystone from Processor/Src first." >&2; exit 1; }
-	@test "$$(git -C External rev-parse HEAD)" = "$(DHRYSTONE_REVISION)" || { echo "Dhrystone revision differs from DHRYSTONE_REVISION in Makefile." >&2; exit 1; }
-	@git -C External diff --quiet HEAD || { echo "Dhrystone External has local changes; preserve or revert them before building." >&2; exit 1; }
+EXTERNAL_URL := $(DHRYSTONE_URL)
+EXTERNAL_REVISION := $(DHRYSTONE_REVISION)
+include ../ExternalSource.inc.mk
 
 # Preserve the checkout and tracked test inputs.
 clean:

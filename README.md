@@ -54,6 +54,7 @@ make test/level-1/run            # Build and run the basic tests
 ```
 
 `test/level-1/run` builds the test HEX files automatically and prints `Test Successful (test/level-1/run)` on success.
+The `test/all/run` target also runs CoreMark, Dhrystone, Zephyr, and the RISC-V architecture tests (the first run needs network access to fetch their dependencies).
 
 The first launch builds the container environment.
 Later launches reuse it and rebuild when its configuration changes.

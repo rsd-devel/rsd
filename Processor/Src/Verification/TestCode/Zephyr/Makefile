@@ -2,7 +2,7 @@ include ../../../Makefiles/Environment.inc.mk
 include ../../../Makefiles/GenerateConfig.inc.mk
 include $(RSD_ROOT)/Processor/Src/Verification/TestCode/rsd-memory-map.mk
 
-# Fetch public Zephyr explicitly; ordinary builds never download dependencies.
+# Fetch the pinned public Zephyr source once and reuse it on later runs.
 ZEPHYR_URL = https://github.com/zephyrproject-rtos/zephyr.git
 ZEPHYR_REVISION = 684c9e8f32e4373a21098559f748f06915f950c9
 PYTHON ?= python3
@@ -14,6 +14,7 @@ export ZEPHYR_BASE := $(CURDIR)/External/zephyr
 export PIP_CACHE_DIR := $(CURDIR)/Build/cache/pip
 VENV := $(CURDIR)/Build/venv
 VENV_PYTHON := $(VENV)/bin/python3
+RSD_ZEPHYR_IMPORTS := import elftools, yaml, packaging, jsonschema, pykwalify.core
 PORT_FILES := $(wildcard boards/rsd/* soc/rsd/*) ../rsd-serial.h
 SAMPLES := HelloWorld Philosophers Synchronization
 SAMPLE_HelloWorld := hello_world
@@ -27,33 +28,30 @@ INSTRUCTIONS_Synchronization := 500000
 ELFS := $(SAMPLES:%=Build/%/zephyr/zephyr.elf)
 
 .DEFAULT_GOAL := build
-.PHONY: fetch setup check-source check build clean
+.PHONY: setup check-tools check-env check build clean
 
-fetch:
-	@if test -e External/zephyr; then \
-		$(MAKE) check-source; \
-	else \
-		git init -q External/zephyr && \
-		git -C External/zephyr remote add origin $(ZEPHYR_URL) && \
-		git -C External/zephyr fetch --depth=1 origin $(ZEPHYR_REVISION) && \
-		git -C External/zephyr checkout --detach $(ZEPHYR_REVISION); \
-	fi
-
-check-source:
-	@test -d External/zephyr/.git || { echo "Run make test/External/Zephyr/fetch from Processor/Src first." >&2; exit 1; }
-	@test "$$(git -C External/zephyr rev-parse HEAD)" = "$(ZEPHYR_REVISION)" || { echo "Zephyr revision differs from ZEPHYR_REVISION in Makefile." >&2; exit 1; }
-	@git -C External/zephyr diff --quiet HEAD || { echo "Zephyr External has local changes; preserve or revert them before building." >&2; exit 1; }
+EXTERNAL_DIR := External/zephyr
+EXTERNAL_URL := $(ZEPHYR_URL)
+EXTERNAL_REVISION := $(ZEPHYR_REVISION)
+include ../ExternalSource.inc.mk
 
 # Only Python packages used by this CMake build; no west, SDK or vendor modules.
-setup: check-source
-	$(PYTHON) -m venv "$(VENV)"
-	"$(VENV_PYTHON)" -m pip install --disable-pip-version-check pyelftools PyYAML packaging jsonschema pykwalify
-	$(MAKE) check
+setup: check-source check-tools
+	@if ! "$(VENV_PYTHON)" -c '$(RSD_ZEPHYR_IMPORTS)' >/dev/null 2>&1; then \
+		$(PYTHON) -m venv "$(VENV)" && \
+		"$(VENV_PYTHON)" -m pip install --disable-pip-version-check pyelftools PyYAML packaging jsonschema pykwalify && \
+		"$(VENV_PYTHON)" -m pip check && \
+		"$(VENV_PYTHON)" -c '$(RSD_ZEPHYR_IMPORTS)'; \
+	fi
 
-check: check-source
+check-env: check-source check-tools
 	@test -x "$(VENV_PYTHON)" || { echo "Run make test/External/Zephyr/setup from Processor/Src first." >&2; exit 1; }
+	@"$(VENV_PYTHON)" -c '$(RSD_ZEPHYR_IMPORTS)'
+
+check: check-env
 	"$(VENV_PYTHON)" -m pip check
-	"$(VENV_PYTHON)" -c 'import elftools, yaml, packaging, jsonschema, pykwalify'
+
+check-tools:
 	@for tool in cmake ninja gperf dtc "$(CROSS_COMPILE)gcc" "$(CROSS_COMPILE)objcopy"; do \
 		command -v "$$tool" >/dev/null || { echo "Missing Zephyr build tool: $$tool" >&2; exit 1; }; \
 	done
@@ -61,8 +59,7 @@ check: check-source
 # The upstream sample and kernel use RSD's out-of-tree board/SoC unchanged.
 # Zephyr 4.4 needs the module scanner's generated Kconfig includes. Passing
 # ZEPHYR_BASE runs that scanner, which excludes Zephyr itself from the modules.
-$(ELFS): Build/%/zephyr/zephyr.elf: Makefile $(PORT_FILES) $(RSD_MEMORY_MAP_OUTPUTS)
-	$(MAKE) check
+$(ELFS): Build/%/zephyr/zephyr.elf: Makefile $(PORT_FILES) $(RSD_MEMORY_MAP_OUTPUTS) | check-env
 	cmake -S "$(ZEPHYR_BASE)/samples/$(SAMPLE_$*)" -B Build/$* -G Ninja \
 		-DBOARD=rsd/rsd -DBOARD_ROOT="$(CURDIR)" -DSOC_ROOT="$(CURDIR)" \
 		-DUSER_CACHE_DIR="$(CURDIR)/Build/cache" \
