@@ -178,16 +178,13 @@ typedef struct packed // LoadQueueEntry
 
 typedef struct packed // StoreQueueAddrEntry
 {
-    // Whether the store was executed using the correct source operand
-    logic regValid;
-    // This flag indicate whether a load is finished or not.
-    logic finished;
+    // Only an enabled store with valid operands can forward to a load.
+    logic valid;
     
     // The address of a store.
     LSQ_BlockAddrPath address;
     
     // Write enable signals.
-    LSQ_BlockWordEnablePath wordWE;
     LSQ_WordByteEnablePath byteWE;
 } StoreQueueAddrEntry;
 

@@ -38,13 +38,6 @@ module StoreQueue(
     // Signals
     //
 
-    // The content of the head of a SQ.
-    StoreQueueAddrEntry headAddrEntry;
-    StoreQueueDataEntry headDataEntry;
-
-    // The pointer of released entry.
-    StoreQueueIndexPath releasedStoreQueuePtr;
-
     // The head/tail pointers of a store queue.
     StoreQueueIndexPath headPtr;
     StoreQueueIndexPath tailPtr;
@@ -99,9 +92,6 @@ module StoreQueue(
     // SQ's address and data storage.
     //
 
-    // The address part of a SQ.
-    StoreQueueAddrEntry storeQueue[STORE_QUEUE_ENTRY_NUM-1:0];
-
     logic  executeStore[STORE_ISSUE_WIDTH];
     LSQ_BlockAddrPath executedStoreAddr[STORE_ISSUE_WIDTH];
     LSQ_BlockWordEnablePath executedStoreWordWE[STORE_ISSUE_WIDTH];
@@ -109,34 +99,6 @@ module StoreQueue(
     logic executedStoreCondEnabled[STORE_ISSUE_WIDTH];
     logic executedStoreRegValid[STORE_ISSUE_WIDTH];
     StoreQueueIndexPath executedStoreQueuePtrByStore[STORE_ISSUE_WIDTH];
-
-    always_ff @(posedge port.clk) begin
-        if(port.rst) begin
-            for( int i = 0; i < STORE_QUEUE_ENTRY_NUM; i++) begin
-                storeQueue[i].finished <= FALSE;
-                storeQueue[i].address <= '0;
-                storeQueue[i].wordWE <= '0;
-                storeQueue[i].byteWE <= '0;
-            end
-        end
-        else begin
-            for (int i = 0; i < STORE_ISSUE_WIDTH; i++) begin
-                if( executeStore[i] ) begin
-                    storeQueue[ executedStoreQueuePtrByStore[i] ].regValid <= executedStoreRegValid[i];
-                    storeQueue[ executedStoreQueuePtrByStore[i] ].finished <= executedStoreCondEnabled[i];
-                    storeQueue[ executedStoreQueuePtrByStore[i] ].address <= executedStoreAddr[i];
-                    storeQueue[ executedStoreQueuePtrByStore[i] ].wordWE <= executedStoreWordWE[i];
-                    storeQueue[ executedStoreQueuePtrByStore[i] ].byteWE <= executedStoreByteWE[i];
-                end
-            end
-
-            for (int i = 0; i < RENAME_WIDTH; i++) begin
-                if (port.allocateStoreQueue[i]) begin
-                    storeQueue[ port.allocatedStoreQueuePtr[i] ].finished <= FALSE;
-                end
-            end
-        end
-    end
 
     always_comb begin
         // Pick store execution results.
@@ -161,61 +123,40 @@ module StoreQueue(
         end
     end
 
+    // The address part of a SQ.
+    StoreQueueAddrEntry storeQueue[STORE_QUEUE_ENTRY_NUM-1:0];
 
-
-    // Forwarding from a store queue.
-    StoreQueueDataEntry forwardedDataEntry[LOAD_ISSUE_WIDTH];
-    LSQ_BlockWordEnablePath executedLoadWordRE[LOAD_ISSUE_WIDTH];
-    LSQ_WordByteEnablePath executedLoadByteRE[LOAD_ISSUE_WIDTH];
-
-    // A picker of forwarded entries.
-    StoreQueueOneHotPath addrMatch[LOAD_ISSUE_WIDTH];
-    StoreQueueIndexPath pickedPtr[LOAD_ISSUE_WIDTH];
-    logic picked[LOAD_ISSUE_WIDTH];
-    StoreQueueIndexPath executedStoreQueuePtrByLoad[LOAD_ISSUE_WIDTH];
-
-    generate
-        for(genvar i = 0; i < LOAD_ISSUE_WIDTH; i++) begin
-            CircularRangePicker #(
-                .ENTRY_NUM( STORE_QUEUE_ENTRY_NUM )
-            ) picker(
-                .headPtr(headPtr),
-                .tailPtr(executedStoreQueuePtrByLoad[i]),
-                .request(addrMatch[i]),
-                .grantPtr(pickedPtr[i]),
-                .picked(picked[i])
-            );
+    always_ff @(posedge port.clk) begin
+        if(port.rst) begin
+            for( int i = 0; i < STORE_QUEUE_ENTRY_NUM; i++) begin
+                storeQueue[i].valid <= FALSE;
+                storeQueue[i].address <= '0;
+                storeQueue[i].byteWE <= '0;
+            end
         end
-    endgenerate
+        else begin
+            for (int i = 0; i < STORE_ISSUE_WIDTH; i++) begin
+                if( executeStore[i] ) begin
+                    storeQueue[ executedStoreQueuePtrByStore[i] ].valid <=
+                        executedStoreCondEnabled[i] && executedStoreRegValid[i];
+                    storeQueue[ executedStoreQueuePtrByStore[i] ].address <= executedStoreAddr[i];
+                    storeQueue[ executedStoreQueuePtrByStore[i] ].byteWE <= executedStoreByteWE[i];
+                end
+            end
 
-    always_comb begin
-        for (int i = 0; i < LOAD_ISSUE_WIDTH; i++) begin
-            executedStoreQueuePtrByLoad[i] = port.executedStoreQueuePtrByLoad[i];
+            for (int i = 0; i < RENAME_WIDTH; i++) begin
+                if (port.allocateStoreQueue[i]) begin
+                    storeQueue[ port.allocatedStoreQueuePtr[i] ].valid <= FALSE;
+                end
+            end
         end
     end
 
-
     // The data part of the SQ.
-    StoreQueueIndexPath sqReadPtr[LOAD_ISSUE_WIDTH + 1];  // +1 for commit.
-    StoreQueueDataEntry sqReadData[LOAD_ISSUE_WIDTH + 1];
     logic sqWE[STORE_ISSUE_WIDTH];
     StoreQueueDataEntry sqWriteData[STORE_ISSUE_WIDTH];
 
     LSQ_BlockDataPath sqWriteStoreData[STORE_ISSUE_WIDTH];
-
-    DistributedMultiPortRAM #(
-        .ENTRY_NUM( STORE_QUEUE_ENTRY_NUM ),
-        .ENTRY_BIT_SIZE( $bits(StoreQueueDataEntry) ),
-        .READ_NUM(LOAD_ISSUE_WIDTH + 1),    // +1 for commit.
-        .WRITE_NUM(STORE_ISSUE_WIDTH)
-    ) storeQueueData (
-        .clk(port.clk),
-        .we(sqWE),
-        .wa(executedStoreQueuePtrByStore),
-        .wv(sqWriteData),
-        .ra(sqReadPtr),
-        .rv(sqReadData)
-    );
 
     // Write
     always_comb begin
@@ -236,7 +177,62 @@ module StoreQueue(
         end
     end
 
+    // A picker of forwarded entries.
+    StoreQueueOneHotPath addrMatch[LOAD_ISSUE_WIDTH];
+    StoreQueueIndexPath pickedPtr[LOAD_ISSUE_WIDTH];
+    logic picked[LOAD_ISSUE_WIDTH];
+    StoreQueueIndexPath executedStoreQueuePtrByLoad[LOAD_ISSUE_WIDTH];
+
+    always_comb begin
+        for (int i = 0; i < LOAD_ISSUE_WIDTH; i++) begin
+            executedStoreQueuePtrByLoad[i] = port.executedStoreQueuePtrByLoad[i];
+        end
+    end
+
+    generate
+        for(genvar i = 0; i < LOAD_ISSUE_WIDTH; i++) begin
+            CircularRangePicker #(
+                .ENTRY_NUM( STORE_QUEUE_ENTRY_NUM )
+            ) picker(
+                .headPtr(headPtr),
+                .tailPtr(executedStoreQueuePtrByLoad[i]),
+                .request(addrMatch[i]),
+                .grantPtr(pickedPtr[i]),
+                .picked(picked[i])
+            );
+        end
+    endgenerate
+
+    StoreQueueIndexPath sqReadPtr[LOAD_ISSUE_WIDTH + 1];  // +1 for commit.
+    StoreQueueDataEntry sqReadData[LOAD_ISSUE_WIDTH + 1];
+
+    DistributedMultiPortRAM #(
+        .ENTRY_NUM( STORE_QUEUE_ENTRY_NUM ),
+        .ENTRY_BIT_SIZE( $bits(StoreQueueDataEntry) ),
+        .READ_NUM(LOAD_ISSUE_WIDTH + 1),    // +1 for commit.
+        .WRITE_NUM(STORE_ISSUE_WIDTH)
+    ) storeQueueData (
+        .clk(port.clk),
+        .we(sqWE),
+        .wa(executedStoreQueuePtrByStore),
+        .wv(sqWriteData),
+        .ra(sqReadPtr),
+        .rv(sqReadData)
+    );
+
+    // The content of the head of a SQ.
+    StoreQueueAddrEntry headAddrEntry;
+    StoreQueueDataEntry headDataEntry;
+
+    // The pointer of released entry.
+    StoreQueueIndexPath releasedStoreQueuePtr;
+
+    // Forwarding from a store queue.
+    StoreQueueDataEntry forwardedDataEntry[LOAD_ISSUE_WIDTH];
+    LSQ_WordByteEnablePath executedLoadByteRE[LOAD_ISSUE_WIDTH];
+
     // Store-Load Forwarding
+    StoreQueueOneHotPath entryForwardMiss[LOAD_ISSUE_WIDTH];
     logic storeLoadForwarded [ LOAD_ISSUE_WIDTH ];
     LSQ_BlockDataPath forwardedLoadData [ LOAD_ISSUE_WIDTH ];
     logic forwardMiss[ LOAD_ISSUE_WIDTH ];
@@ -268,11 +264,6 @@ module StoreQueue(
                 pickedPtr[i] - STORE_QUEUE_ENTRY_NUM : pickedPtr[i];
             forwardedDataEntry[i] = sqReadData[i];
 
-            executedLoadWordRE[i] =
-                LSQ_ToBlockWordEnable(
-                    port.executedLoadAddr[i],
-                    port.executedLoadMemAccessMode[i]
-                );
             executedLoadByteRE[i] =
                 LSQ_ToWordByteEnable(
                     port.executedLoadAddr[i],
@@ -285,11 +276,10 @@ module StoreQueue(
         for (int i = 0; i < LOAD_ISSUE_WIDTH; i++) begin
             for (int j = 0; j < STORE_QUEUE_ENTRY_NUM; j++) begin
                 addrMatch[i][j] =
-                    storeQueue[j].finished &&
-                    port.executedLoadMemMapType[i] != MMT_ILLEGAL && 
+                    storeQueue[j].valid &&
                     storeQueue[j].address == LSQ_ToBlockAddr(port.executedLoadAddr[i]) &&
-                    ((storeQueue[j].wordWE & executedLoadWordRE[i]) != '0) &&
                     ((storeQueue[j].byteWE & executedLoadByteRE[i]) != '0);
+                entryForwardMiss[i][j] = ((~storeQueue[j].byteWE & executedLoadByteRE[i]) != '0);
             end
         end
 
@@ -298,11 +288,7 @@ module StoreQueue(
             // ストアがwriteしてないバイトを、ロードがreadしようとした場合、
             // フォワーディングは失敗となる。
             if (pickedPtr[i] < STORE_QUEUE_ENTRY_NUM) begin
-                // Use the masks mirrored in the address entries so forwarding
-                // control does not have to wait for the data RAM read.
-                forwardMiss[i] = !storeQueue[pickedPtr[i]].regValid ||
-                    ((~storeQueue[pickedPtr[i]].wordWE & executedLoadWordRE[i]) != '0) ||
-                    ((~storeQueue[pickedPtr[i]].byteWE & executedLoadByteRE[i]) != '0);
+                forwardMiss[i] = entryForwardMiss[i][pickedPtr[i]];
                 forwardedLoadData[i] = forwardedDataEntry[i].data;
             end
             else begin
@@ -310,7 +296,8 @@ module StoreQueue(
                 forwardMiss[i] = FALSE;
                 forwardedLoadData[i] = '0;
             end
-            storeLoadForwarded[i] = port.executeLoad[i] && picked[i];
+            storeLoadForwarded[i] = port.executeLoad[i] && picked[i] &&
+                port.executedLoadMemMapType[i] != MMT_ILLEGAL;
         end
 
         port.forwardedLoadData = forwardedLoadData;
@@ -322,6 +309,16 @@ module StoreQueue(
     // Assertions
     //
     generate
+        // A single allocation returns the head exactly when the queue was empty.
+        for (genvar i = 0; i < RENAME_WIDTH; i++) begin : CheckSingleAllocation
+            `RSD_ASSERT_CLK(
+                port.clk,
+                port.rst || !port.allocateStoreQueue[i] || pushCount != 1 ||
+                    ((curCount == 0) == (port.allocatedStoreQueuePtr[i] == headPtr)),
+                "Single SQ allocation at the head must agree with the empty state."
+            );
+        end
+
         for (genvar i = 0; i < LOAD_ISSUE_WIDTH; i++) begin : assertionBlock
             //  |-L--h***S***t-------|
             `RSD_ASSERT_CLK(
@@ -345,13 +342,13 @@ module StoreQueue(
                 "3:A load's executedStoreQueuePtr is illegal."
             );
         end
-    endgenerate
 
-    `RSD_ASSERT_CLK(
-        port.clk,
-        port.rst || !((port.releaseStoreQueueHead ) && curCount == 0),
-        "Pop from a empty store queue."
-    );
+        `RSD_ASSERT_CLK(
+            port.clk,
+            port.rst || !((port.releaseStoreQueueHead ) && curCount == 0),
+            "Pop from a empty store queue."
+        );
+    endgenerate
 
 
 endmodule : StoreQueue

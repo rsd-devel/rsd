@@ -172,6 +172,14 @@ module ActiveList(
     end
 `endif
 
+    // During recovery the read ports can point at the tail instead of the head.
+    `RSD_ASSERT_CLK(
+        port.clk,
+        port.rst || count == 0 || readPtrList[0] != headPtr || !readData[0].isZaamo ||
+            (count == 1 && pushNum == 0),
+        "ZAAMO must remain alone in the ActiveList until retirement."
+    );
+
     //
     // --- Execution result write
     //

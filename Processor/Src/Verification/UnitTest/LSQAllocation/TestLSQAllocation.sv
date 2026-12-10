@@ -46,6 +46,7 @@ module TestLSQAllocation;
             prev.nextStage[i].isStore = stores[i] && !loads[i];
             prev.nextStage[i].isZaamo = (loads[i] && stores[i]) || !prev.nextStage[i].valid;
             prev.nextStage[i].opInfo.mopType = (loads[i] || stores[i]) ? MOP_TYPE_MEM : MOP_TYPE_INT;
+            prev.nextStage[i].opInfo.serialized = loads[i] && stores[i];
             if (loads[i] && !stores[i])
                 prev.nextStage[i].opInfo.mopSubType.memType = MEM_MOP_TYPE_LOAD;
             else if (stores[i] && !loads[i])
@@ -59,13 +60,14 @@ module TestLSQAllocation;
     endtask
 
     task automatic Check(input RenameLaneMask loads, stores, input logic lqFits, sqFits,
-                         input RenameLaneMask integers = '0);
+                         input RenameLaneMask integers = '0, input logic waitForDrain = FALSE);
         logic advance;
         #1;
         if (loadStoreUnit.loadQueueRequestCount !== $countones(loads) ||
             loadStoreUnit.storeQueueRequestCount !== $countones(stores))
             $fatal(1, "Incorrect Rename queue counts for loads=%b stores=%b", loads, stores);
-        advance = lqFits && sqFits && !loadStoreUnit.busyInRecovery && scheduler.allocatable && fetchGroupQueue.allocatable;
+        advance = lqFits && sqFits && !waitForDrain && !loadStoreUnit.busyInRecovery &&
+            scheduler.allocatable && fetchGroupQueue.allocatable;
         if (fetchGroupQueue.allocate !== (advance && (|(loads | stores | integers))))
             $fatal(1, "Incorrect fetch group allocation");
         if (loadStoreUnit.loadQueueAllocatable !== lqFits ||
@@ -114,6 +116,7 @@ module TestLSQAllocation;
             prev.nextStage[i] = '0;
         renameLogic.allocatable = TRUE;
         activeList.allocatable = TRUE;
+        activeList.validEntryNum = '0;
         fetchGroupQueue.allocatable = TRUE;
         fetchGroupQueue.allocatedIndex = '0;
         scheduler.allocatable = TRUE;
@@ -126,8 +129,10 @@ module TestLSQAllocation;
         loadStoreUnit.releaseStoreQueueHeadEntryNum = '0;
         for (int i = 0; i < LOAD_ISSUE_WIDTH; i++)
             loadStoreUnit.executeLoad[i] = FALSE;
-        for (int i = 0; i < STORE_ISSUE_WIDTH; i++)
+        for (int i = 0; i < STORE_ISSUE_WIDTH; i++) begin
             loadStoreUnit.executeStore[i] = FALSE;
+            loadStoreUnit.searchLoadQueue[i] = FALSE;
+        end
         Tick();
         rst = FALSE;
         rstStart = FALSE;
@@ -142,18 +147,23 @@ module TestLSQAllocation;
             Tick();
             ctrl.cmStageFlushUpper = FALSE;
         end
-        Accept(FIRST, FIRST);
-        ReleaseHead(TRUE, FALSE);
+        Accept('0, FIRST);
 
-        // A blocked AMO must allocate neither queue, even if the LQ fits.
-        Present(LAST, LAST);
-        Check(LAST, LAST, TRUE, FALSE);
+        // A serialized AMO waits beyond the first free slot until all older stores drain.
+        Present(FIRST, FIRST);
+        Check(FIRST, FIRST, TRUE, FALSE);
         Tick();
-        Check(LAST, LAST, TRUE, FALSE);
         ReleaseHead(FALSE, TRUE);
-        Check(LAST, LAST, TRUE, TRUE);
+        Check(FIRST, FIRST, TRUE, TRUE, '0, TRUE);
+        repeat (STORE_QUEUE_ENTRY_NUM-2)
+            ReleaseHead(FALSE, TRUE);
+        Check(FIRST, FIRST, TRUE, TRUE);
+        Tick();
+        ReleaseHead(TRUE, TRUE);
         Tick();
 
+        Accept(FIRST, '0);
+        Accept('0, FIRST);
         repeat (LOAD_QUEUE_ENTRY_NUM-2)
             Accept(LAST, '0);
         Accept('0, '0, FIRST);

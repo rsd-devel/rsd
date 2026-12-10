@@ -63,10 +63,12 @@ output
     end
 
     always_comb begin
-        // Ordinary loads are serialized on MMIO refetch. LR is serialized at decode.
+        // LR and ZAAMO read through the cache after older stores drain.
+        // Ordinary loads are serialized on MMIO refetch.
         waitForStoreQueue = opInfo[0].mopType == MOP_TYPE_MEM &&
             (opInfo[0].mopSubType.memType == MEM_MOP_TYPE_FENCE ||
-             (opInfo[0].mopSubType.memType == MEM_MOP_TYPE_LOAD && !opInfo[0].operand.memOp.isZalrsc));
+             opInfo[0].mopSubType.memType == MEM_MOP_TYPE_ZAAMO ||
+             opInfo[0].mopSubType.memType == MEM_MOP_TYPE_LOAD);
 
         // multiple serialized ops must not be sent to this stage.
         serialize = FALSE;
@@ -209,6 +211,21 @@ module RenameStage(
         valid,
         serialize
     );
+
+    for (genvar i = 0; i < RENAME_WIDTH; i++) begin : CheckSerializedRead
+        `RSD_ASSERT_CLK(
+            port.clk,
+            port.rst || !update[i] || !(pipeReg[i].isZaamo || (pipeReg[i].isLoad && opInfo[i].serialized)) || storeQueueEmpty,
+            "Serialized read renamed before older stores drained"
+        );
+        `RSD_ASSERT_CLK(
+            port.clk,
+            port.rst || !update[i] || !pipeReg[i].isZaamo ||
+                (opInfo[i].serialized && activeListEmpty && $onehot(valid) &&
+                 loadStoreUnit.allocateLoadQueue[i] && loadStoreUnit.allocateStoreQueue[i]),
+            "ZAAMO must rename alone into an empty ActiveList and allocate both queues."
+        );
+    end
 
     FetchGroupEntryPath fetchGroupEntry;
     logic isEnv[RENAME_WIDTH];
