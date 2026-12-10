@@ -86,12 +86,30 @@ $(BASIC_ASM_TESTS): test/Asm/build
 $(BASIC_C_TESTS): test/C/build
 
 # Public test targets use <subject>/<operation>; External groups programs built from upstream sources.
-# Build standard and extended tests separately; clean both groups.
+# Aggregate all program suites; unit and tool tests have their own targets.
 .PHONY: test/all/build test/level-2/build test/ex/build test/clean
-test/all/build: test/crt/build test/Asm/build test/C/build test/External/Coremark/build test/External/Dhrystone/build
+test/all/build: test/level-1/build test/level-2/build test/ex/build
 test/level-2/build: test/External/Coremark/build test/External/Dhrystone/build
 test/ex/build: test/External/Zephyr/build test/External/riscv-arch-test/build
-test/clean: test/crt/clean test/Asm/clean test/C/clean test/External/Coremark/clean test/External/Dhrystone/clean test/External/Zephyr/clean test/External/riscv-arch-test/clean
+RSD_EXTERNAL_TEST_SUITES := Coremark Dhrystone Zephyr riscv-arch-test
+RSD_EXTERNAL_TEST_TARGETS := $(addprefix test/External/,$(RSD_EXTERNAL_TEST_SUITES))
+
+.PHONY: test/all/clean test/all/distclean $(addsuffix /distclean,$(RSD_EXTERNAL_TEST_TARGETS))
+test/clean: test/all/clean
+test/all/clean: test/level-1/clean $(addsuffix /clean,$(RSD_EXTERNAL_TEST_TARGETS))
+
+# いずれかの checkout に作業内容があれば、他のスイートの削除を始める前に停止する。
+test/all/distclean:
+	@set -e; for suite in $(RSD_EXTERNAL_TEST_SUITES); do \
+		$(MAKE) -C "Verification/TestCode/$$suite" check-distclean; \
+	done
+	$(MAKE) test/level-1/clean $(addsuffix /distclean,$(RSD_EXTERNAL_TEST_TARGETS))
+
+$(addsuffix /distclean,$(RSD_EXTERNAL_TEST_TARGETS)): test/External/%/distclean:
+	$(MAKE) -C Verification/TestCode/$* distclean
+
+# Generate headers and linker inputs once before starting recursive program builds.
+test/crt/build test/External/Coremark/build test/External/Dhrystone/build: $(RSD_CONFIG_OUTPUTS)
 
 # テストで使用するスタートアップルーチン
 test/crt/build:
@@ -117,7 +135,7 @@ test/C/clean:
 .PHONY: test/External/Coremark/run test/External/Coremark/Coremark_for_RV32I/run
 test/External/Coremark/fetch:
 	$(MAKE) -C Verification/TestCode/Coremark fetch
-test/External/Coremark/build:
+test/External/Coremark/build: test/External/Coremark/fetch
 	$(MAKE) -C Verification/TestCode/Coremark BENCHMARK=0
 test/External/Coremark/clean:
 	$(MAKE) -C Verification/TestCode/Coremark clean
@@ -127,7 +145,7 @@ test/External/Coremark/run test/External/Coremark/Coremark_for_RV32I/run: test/E
 .PHONY: test/External/Dhrystone/fetch test/External/Dhrystone/build test/External/Dhrystone/clean test/External/Dhrystone/run
 test/External/Dhrystone/fetch:
 	$(MAKE) -C Verification/TestCode/Dhrystone fetch
-test/External/Dhrystone/build:
+test/External/Dhrystone/build: test/External/Dhrystone/fetch
 	$(MAKE) -C Verification/TestCode/Dhrystone BENCHMARK=0
 test/External/Dhrystone/clean:
 	$(MAKE) -C Verification/TestCode/Dhrystone clean
@@ -146,39 +164,39 @@ bench/Dhrystone/run:
 
 # Public Zephyr source and isolated Python build dependencies.
 .PHONY: test/External/Zephyr/fetch test/External/Zephyr/setup test/External/Zephyr/check test/External/Zephyr/build test/External/Zephyr/clean
-test/External/Zephyr/fetch:
+test/External/Zephyr/fetch: $(RSD_CONFIG_OUTPUTS)
 	$(MAKE) -C Verification/TestCode/Zephyr fetch
-test/External/Zephyr/setup:
+test/External/Zephyr/setup: test/External/Zephyr/fetch
 	$(MAKE) -C Verification/TestCode/Zephyr setup
 test/External/Zephyr/check:
 	$(MAKE) -C Verification/TestCode/Zephyr check
-test/External/Zephyr/build:
+test/External/Zephyr/build: test/External/Zephyr/setup
 	$(MAKE) -C Verification/TestCode/Zephyr build
 test/External/Zephyr/clean:
 	$(MAKE) -C Verification/TestCode/Zephyr clean
 
 # ACT4 source checkout and isolated dependency setup.
 .PHONY: test/External/riscv-arch-test/fetch test/External/riscv-arch-test/setup test/External/riscv-arch-test/check
-test/External/riscv-arch-test/fetch:
+test/External/riscv-arch-test/fetch: $(RSD_CONFIG_OUTPUTS)
 	$(MAKE) -C Verification/TestCode/riscv-arch-test fetch
-test/External/riscv-arch-test/setup:
+test/External/riscv-arch-test/setup: test/External/riscv-arch-test/fetch
 	$(MAKE) -C Verification/TestCode/riscv-arch-test setup
 test/External/riscv-arch-test/check:
 	$(MAKE) -C Verification/TestCode/riscv-arch-test check
 
 # Run the selected ACT4 cases through the normal TestDriver and summarize results.
 .PHONY: test/External/riscv-arch-test/build test/External/riscv-arch-test/clean test/External/riscv-arch-test/run
-test/External/riscv-arch-test/build:
+test/External/riscv-arch-test/build: test/External/riscv-arch-test/setup
 	$(MAKE) -C Verification/TestCode/riscv-arch-test build
 test/External/riscv-arch-test/clean:
 	$(MAKE) -C Verification/TestCode/riscv-arch-test clean
-test/External/riscv-arch-test/run:
-	$(MAKE) -C Verification/TestCode/riscv-arch-test run TEST_DRIVER="$(patsubst @%,%,$(RUN_TEST_OMIT_MSG))"
+test/External/riscv-arch-test/run: sim/build test/External/riscv-arch-test/build
+	$(MAKE) --output-sync=target -C Verification/TestCode/riscv-arch-test run-cases TEST_DRIVER="$(patsubst @%,%,$(RUN_TEST_OMIT_MSG))"
 
 # test / test/* do not write RSD.log.
 
 .PHONY: test
-test:
+test: sim/build
 	$(RUN_TEST) $(TEST_CODE)
 	@echo "==== Test Successful ===="
 
@@ -192,7 +210,7 @@ test/tools/TestDriver/run test/tools/DevContainer/run test/tools/KanataConverter
 	$(PYTHON) -B -m unittest discover -s ../Tools/$*/Tests -p 'Test*.py' -v
 
 .PHONY: test/all/run test/level-1/run test/level-2/run test/ex/run
-test/all/run: test/level-1/run test/level-2/run
+test/all/run: test/level-1/run test/level-2/run test/ex/run
 	@echo "==== Test Successful (all) ===="
 test/level-1/run: $(LEVEL1_TESTS)
 	@echo "==== Test Successful (test/level-1/run) ===="
@@ -220,7 +238,7 @@ $(eval $(call RSD_ZYNQ_TEST,External/Coremark,Coremark/Coremark))
 $(eval $(call RSD_ZYNQ_TEST,External/Coremark/Coremark_for_RV32I,Coremark/Coremark_for_RV32I))
 $(eval $(call RSD_ZYNQ_TEST,External/Dhrystone,Dhrystone/Dhrystone))
 
-$(LEVEL1_TESTS) $(LEVEL2_TESTS):
+$(LEVEL1_TESTS) $(LEVEL2_TESTS): sim/build
 	$(RUN_TEST_OMIT_MSG) $(RSD_TEST_DIR)
 
 # Build and run the current upstream Zephyr samples.
@@ -230,7 +248,7 @@ $(foreach name,$(ZEPHYR_TESTS),$(eval $(call RSD_ZYNQ_TEST,External/Zephyr/$(nam
 
 # Zephyr samples continue running until the instruction budget is reached.
 .PHONY: test/External/Zephyr/run $(ZEPHYR_TEST_TARGETS)
-$(ZEPHYR_TEST_TARGETS): test/External/Zephyr/build
+$(ZEPHYR_TEST_TARGETS): sim/build test/External/Zephyr/build
 
 test/External/Zephyr/HelloWorld/run:
 	$(RUN_TEST_OMIT_MSG) $(RSD_TEST_DIR)

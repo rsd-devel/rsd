@@ -39,5 +39,5 @@ code.hex: code.bin $(RSD_TEST_TOOL_ROOT)/BinaryToHex.py $(BUILD_MAKEFILES)
 -include $(OBJS:.o=.d)
 
 clean:
-	rm $(OBJS) $(OBJS:.o=.d) code.hex code.dump code.bin code.rom.bin code.elf -f
+	rm $(OBJS) $(OBJS:.o=.d) code.hex code.dump code.bin code.rom.bin code.elf $(RSD_TEST_RUN_OUTPUTS) -f
 	

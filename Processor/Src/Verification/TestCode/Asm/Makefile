@@ -97,6 +97,7 @@ all: $(ASM_DSTS)
 
 clean:
 	rm $(ASM_DSTS) $(ASM_ELFS) $(ASM_BINS) $(ASM_ROM_BINS) $(ASM_OBJS) $(ASM_OBJS:.o=.d) $(ASM_DUMP) -f
+	rm -f $(foreach dir,$(SRC_DIRS),$(addprefix $(dir)/,$(RSD_TEST_RUN_OUTPUTS)))
 
 # 中間ファイルが残るように
 .PRECIOUS: $(ASM_DSTS) $(ASM_ELFS) $(ASM_BINS) $(ASM_ROM_BINS) $(ASM_OBJS)
