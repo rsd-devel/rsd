@@ -91,7 +91,22 @@ $(BASIC_C_TESTS): test/C/build
 test/all/build: test/level-1/build test/level-2/build test/ex/build
 test/level-2/build: test/External/Coremark/build test/External/Dhrystone/build
 test/ex/build: test/External/Zephyr/build test/External/riscv-arch-test/build
-test/clean: test/crt/clean test/Asm/clean test/C/clean test/External/Coremark/clean test/External/Dhrystone/clean test/External/Zephyr/clean test/External/riscv-arch-test/clean
+RSD_EXTERNAL_TEST_SUITES := Coremark Dhrystone Zephyr riscv-arch-test
+RSD_EXTERNAL_TEST_TARGETS := $(addprefix test/External/,$(RSD_EXTERNAL_TEST_SUITES))
+
+.PHONY: test/all/clean test/all/distclean $(addsuffix /distclean,$(RSD_EXTERNAL_TEST_TARGETS))
+test/clean: test/all/clean
+test/all/clean: test/level-1/clean $(addsuffix /clean,$(RSD_EXTERNAL_TEST_TARGETS))
+
+# いずれかの checkout に作業内容があれば、他のスイートの削除を始める前に停止する。
+test/all/distclean:
+	@set -e; for suite in $(RSD_EXTERNAL_TEST_SUITES); do \
+		$(MAKE) -C "Verification/TestCode/$$suite" check-distclean; \
+	done
+	$(MAKE) test/level-1/clean $(addsuffix /distclean,$(RSD_EXTERNAL_TEST_TARGETS))
+
+$(addsuffix /distclean,$(RSD_EXTERNAL_TEST_TARGETS)): test/External/%/distclean:
+	$(MAKE) -C Verification/TestCode/$* distclean
 
 # Generate headers and linker inputs once before starting recursive program builds.
 test/crt/build test/External/Coremark/build test/External/Dhrystone/build: $(RSD_CONFIG_OUTPUTS)

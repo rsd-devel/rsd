@@ -25,3 +25,26 @@ fetch check-source:
 	test -e "$$dir/.git" || { echo "Missing $(notdir $(CURDIR)) checkout at $$dir. Run make test/External/$(notdir $(CURDIR))/fetch from the repository root." >&2; exit 1; }; \
 	test "$$(git -C "$$dir" rev-parse HEAD)" = "$(EXTERNAL_REVISION)" || { echo "$$dir is not at $(EXTERNAL_REVISION)." >&2; exit 1; }; \
 	git -C "$$dir" diff --quiet HEAD || { echo "$$dir has local changes; preserve or revert them before building." >&2; exit 1; }
+
+# 全スイートの事前確認と実際の削除に同じ条件を使う。再取得できる checkout だけを
+# 対象にし、他の worktree やローカルでしか参照できないコミットも保護する。
+# Zephyr と ACT4 の実行でソース内に生成される Python のバイトコードは再生成できる。
+.PHONY: check-distclean clean-source
+check-distclean clean-source:
+	@set -eu; \
+	dir=$$(realpath -ms -- "$(EXTERNAL_DIR)"); \
+	refuse() { echo "Preserving $$dir: $$*" >&2; exit 1; }; \
+	case "$$dir" in "$$(pwd -P)"/*) ;; *) refuse "outside this test suite";; esac; \
+	test ! -L "$$dir" && test "$$dir" = "$$(realpath -m -- "$(EXTERNAL_DIR)")" || refuse "path contains a symbolic link"; \
+	test -e "$$dir" || exit 0; \
+	test -d "$$dir/.git" && test ! -L "$$dir/.git" && test ! -e "$$dir/.git/worktrees" || refuse "not a standalone checkout"; \
+	test "$$(git -C "$$dir" rev-parse --show-toplevel)" = "$$dir" || refuse "not the root of this checkout"; \
+	test "$$(git -C "$$dir" rev-parse HEAD)" = "$(EXTERNAL_REVISION)" || refuse "expected commit $(EXTERNAL_REVISION)"; \
+	git -C "$$dir" diff --quiet --ignore-submodules=none HEAD || refuse "tracked files have changed"; \
+	files=$$(git -C "$$dir" ls-files --others -- . ':(exclude,glob)**/__pycache__/*.pyc'); \
+	test -z "$$files" || refuse "untracked files: $$files"; \
+	branches=$$(git -C "$$dir" for-each-ref --format='%(if)%(upstream)%(then)%(else)%(refname)%(end)' refs/heads); \
+	test -z "$$branches" || refuse "local branch without an upstream: $$branches"; \
+	commit=$$(git -C "$$dir" rev-list -1 --all --reflog --not "$(EXTERNAL_REVISION)" --remotes); \
+	test -z "$$commit" || refuse "local commit $$commit"; \
+	if test "$@" = clean-source; then rm -rf -- "$$dir"; fi

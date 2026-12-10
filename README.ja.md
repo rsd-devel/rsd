@@ -55,6 +55,7 @@ make test/level-1/run            # 基本テストをビルドして実行
 
 `test/level-1/run`はテスト用HEXファイルを自動でビルドし，成功すると`Test Successful (test/level-1/run)`と表示します．
 `test/all/run` ではCoreMark，Dhrystone，Zephyr，RISC-Vアーキテクチャテストも実行します（初回は依存の取得にネットワーク接続が必要です）．
+`make test/all/clean` はテストの生成物を削除します．`make test/all/distclean` は取得した外部ソースとテスト用の依存環境も削除します．
 
 初回起動時にコンテナ環境を構築します．
 以後は環境を再利用し，設定が変わったときに再構築します．

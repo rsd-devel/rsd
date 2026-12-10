@@ -28,7 +28,7 @@ INSTRUCTIONS_Synchronization := 500000
 ELFS := $(SAMPLES:%=Build/%/zephyr/zephyr.elf)
 
 .DEFAULT_GOAL := build
-.PHONY: setup check-tools check-env check build clean
+.PHONY: setup check-tools check-env check build clean distclean
 
 EXTERNAL_DIR := External/zephyr
 EXTERNAL_URL := $(ZEPHYR_URL)
@@ -95,3 +95,7 @@ build: $(SAMPLES:%=Build/%/code.hex) $(SAMPLES:%=Build/%/cfg.xml) Build/HelloWor
 
 clean:
 	rm -rf $(SAMPLES:%=Build/%)
+
+distclean: clean-source
+	rm -rf -- Build
+	@if test -d External && ! test -L External; then rmdir --ignore-fail-on-non-empty External; fi

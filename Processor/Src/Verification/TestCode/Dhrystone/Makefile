@@ -70,7 +70,7 @@ code.hex: code.bin $(RSD_TEST_TOOL_ROOT)/BinaryToHex.py $(BUILD_MAKEFILES)
 -include $(OBJS:.o=.d)
 else
 .DEFAULT_GOAL := all
-.PHONY: all clean
+.PHONY: all clean distclean
 all: check-source
 	$(MAKE) -C Dhrystone -f ../Makefile DHRYSTONE_BUILD=1 code.hex
 
@@ -81,4 +81,7 @@ include ../ExternalSource.inc.mk
 # Preserve the checkout and tracked test inputs.
 clean:
 	rm -f $(addprefix Dhrystone/,*.o *.d code.elf code.bin code.rom.bin code.hex code.dump dummy_rom.bin reg.out.hex serial.out.txt *.log .builtin-config .build-config)
+
+distclean: clean-source
+	$(MAKE) clean
 endif

@@ -76,7 +76,7 @@ serial.ref.txt: ../serial.ref.txt.in $(BUILD_MAKEFILES)
 -include $(OBJS:.o=.d)
 else
 .DEFAULT_GOAL := all
-.PHONY: all clean $(VARIANTS)
+.PHONY: all clean distclean $(VARIANTS)
 all: $(VARIANTS)
 
 EXTERNAL_URL := $(COREMARK_URL)
@@ -91,4 +91,7 @@ $(VARIANTS): check-source
 # Preserve the checkout and the tracked test configuration.
 clean:
 	rm -f $(foreach dir,$(VARIANTS),$(addprefix $(dir)/,*.o *.d code.elf code.bin code.rom.bin code.hex code.dump dummy_rom.bin ee_printf.c serial.ref.txt reg.out.hex serial.out.txt *.log .build-config))
+
+distclean: clean-source
+	$(MAKE) clean
 endif

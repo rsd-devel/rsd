@@ -69,7 +69,7 @@ export PATH := $(VIRTUAL_ENV)/bin:$(GEM_HOME)/bin:/usr/lib/llvm-22/bin:$(BUILD_R
 BUNDLE = "$(GEM_HOME)/bin/bundle" _$(BUNDLER_VERSION)_
 
 .DEFAULT_GOAL := build
-.PHONY: setup check check-platform check-selection config build run run-cases clean
+.PHONY: setup check check-platform check-selection config build run run-cases clean distclean
 # Always rerun selected cases, even when their result files already exist.
 .PHONY: $(ACT_RESULTS)
 
@@ -315,3 +315,6 @@ run-cases: $(ACT_RESULTS)
 
 clean:
 	rm -rf "$(BUILD_ROOT)/Config" "$(BUILD_ROOT)/Generated" "$(BUILD_ROOT)/Tests" "$(BUILD_ROOT)/act" "$(CASE_ROOT)" "$(BUILD_ROOT)/summary.log" "$(RSD_ACT_BUILD_STAMP)"
+
+distclean: clean-source
+	rm -rf -- Build

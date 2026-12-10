@@ -26,6 +26,7 @@ include $(RSD_ROOT_NATIVE)/Processor/Src/Makefiles/CoreSources.inc.mk
 RSD_TEST_CODE_ROOT = $(RSD_ROOT_NATIVE)/Processor/Src/Verification/TestCode
 RSD_TOOL_ROOT      = $(RSD_ROOT_NATIVE)/Processor/Tools
 RSD_TEST_TOOL_ROOT = $(RSD_ROOT_NATIVE)/Processor/Tools/TestDriver
+RSD_TEST_RUN_OUTPUTS := reg.out.hex serial.out.txt verilator.log vsim.log xsim.log
 
 
 #
